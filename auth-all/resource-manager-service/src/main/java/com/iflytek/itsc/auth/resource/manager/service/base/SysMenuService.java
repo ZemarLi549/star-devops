@@ -30,6 +30,11 @@ public interface SysMenuService extends MPJBaseService<SysMenuEntity> {
 
     List<SysMenuEntity> listValidByRoleId(Long roleId);
 
+    /**
+     * 查询多个角色对应的有效菜单（用于直接绑定 + 部门继承的合并场景）
+     */
+    List<SysMenuEntity> listValidByRoleIds(Collection<Long> roleIds);
+
     List<SysMenuEntity> findByMenuNo(List<String> menuNos);
 
     /**

@@ -6,23 +6,23 @@
 
 当前独立微前端项目：
 
-- `cpo-ai-productivity-front`
+- `cps-ai-productivity-front`
 
 宿主项目：
 
-- `cpo-basic-app-front`
+- `cps-basic-app-front`
 
 后端接口：
 
-- `cpo-ai-productivity-service`
+- `cps-ai-productivity-service`
 
 ## 2. 当前接入关系
 
 ```text
 浏览器
-  ├─ 直接访问 cpo-ai-productivity-front
+  ├─ 直接访问 cps-ai-productivity-front
   │   └─ http://127.0.0.1:3011/
-  └─ 通过 cpo-basic-app-front qiankun 挂载
+  └─ 通过 cps-basic-app-front qiankun 挂载
       └─ http://127.0.0.1/ai-productivity
 ```
 
@@ -54,14 +54,14 @@ bash scripts_dir/stop-cpo-ai-productivity-front.sh
 ## 4. 生产构建
 
 ```bash
-cd cpo-ai-productivity-front
+cd cps-ai-productivity-front
 PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 ```
 
 构建产物：
 
 ```text
-cpo-ai-productivity-front/dist/
+cps-ai-productivity-front/dist/
 ```
 
 ## 5. 建议部署方式
@@ -70,7 +70,7 @@ cpo-ai-productivity-front/dist/
 
 1. 构建 `dist/`
 2. 使用 Nginx 托管到 `/ai-productivity/`
-3. 宿主 `cpo-basic-app-front` 的微应用配置中，将 `moduleUrl` 指向该发布地址
+3. 宿主 `cps-basic-app-front` 的微应用配置中，将 `moduleUrl` 指向该发布地址
 
 例如：
 
@@ -115,7 +115,7 @@ https://your-domain/ai-productivity/
 ### 7.2 后端启停
 
 - `scripts_dir/start-cpo-ai-productivity-service.sh`
-- `scripts_dir/stop-python-service.sh cpo-ai-productivity-service`
+- `scripts_dir/stop-python-service.sh cps-ai-productivity-service`
 
 ## 8. 验证项
 

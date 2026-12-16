@@ -34,4 +34,17 @@ public interface SysUserRoleService extends MPJBaseService<SysUserRoleEntity> {
     List<SysUserRoleEntity> listByUserId(Long userId);
 
     Long getRoleIdByUserIdAndWorkspaceId(Long userId, Long workspaceId);
+
+    /**
+     * 查询用户的有效角色（直接绑定的角色 + 通过部门继承的角色），按工作空间分组。
+     *
+     * @param userId 用户id
+     * @return key为工作空间id，value为该空间下用户拥有的角色id列表
+     */
+    Map<Long, List<Long>> listEffectiveRoleIdsBySpace(Long userId);
+
+    /**
+     * 查询用户在指定工作空间下的有效角色id（直接绑定 + 部门继承）。
+     */
+    List<Long> listEffectiveRoleIdsBySpace(Long userId, Long workSpaceId);
 }

@@ -18,7 +18,7 @@
 
 ### 2.1 用户本地采集器
 
-用户本机或托管机器上的 `cpo-feishu-collector-plugin` 只负责：
+用户本机或托管机器上的 `cps-feishu-collector-plugin` 只负责：
 
 - 本地原始聊天文件
 - 本地日报历史文件
@@ -28,7 +28,7 @@
 用户侧清理脚本：
 
 ```bash
-cd cpo-feishu-collector-plugin
+cd cps-feishu-collector-plugin
 bash bin/clean-history.sh
 ```
 
@@ -36,7 +36,7 @@ bash bin/clean-history.sh
 
 ### 2.2 空间后端
 
-每个空间自己的 `cpo-ai-productivity-service` 负责：
+每个空间自己的 `cps-ai-productivity-service` 负责：
 
 - 本空间事件接收记录
 - 本空间 AI 日报 / 周报文件

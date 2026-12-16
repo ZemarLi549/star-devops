@@ -15,4 +15,9 @@ public interface SysMenuResourceService extends MPJBaseService<SysMenuResourceEn
     void deleteByMenuIds(Collection<Long> menuIds);
 
     List<SysMenuResourceEntity> listByRoleId(Long roleId);
+
+    /**
+     * 查询多个角色对应的接口资源（用于直接绑定 + 部门继承的合并场景）
+     */
+    List<SysMenuResourceEntity> listByRoleIds(Collection<Long> roleIds);
 }

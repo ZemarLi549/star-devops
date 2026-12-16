@@ -243,7 +243,10 @@ public class InnerSysMenuServiceImpl implements InnerSysMenuService {
         List<SysMenuEntity> sysMenuEntities = menuForms.stream().map(SysMenuBuilder::buildSaveBatchEntity).collect(Collectors.toList());
         //dm数据库需要SET IDENTITY_INSERT为ON,才能对自增的列进行手动赋值
         if (DM_DRIVER_NAME.equals(driverClassName)) sysMenuMapper.startIdentityInsert();
-        sysMenuService.saveBatch(sysMenuEntities);
+        // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+        for (SysMenuEntity entity : sysMenuEntities) {
+            sysMenuService.save(entity);
+        }
         if (DM_DRIVER_NAME.equals(driverClassName)) sysMenuMapper.endIdentityInsert();
         //保存角色菜单关系
         List<SysRoleMenuEntity> sysRoleMenuEntities = new ArrayList<>();
@@ -254,7 +257,10 @@ public class InnerSysMenuServiceImpl implements InnerSysMenuService {
             sysRoleMenuEntity.setMenuId(sysMenuEntity.getMenuId());
             sysRoleMenuEntities.add(sysRoleMenuEntity);
         }
-        sysRoleMenuService.saveBatch(sysRoleMenuEntities);
+        // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+        for (SysRoleMenuEntity entity : sysRoleMenuEntities) {
+            sysRoleMenuService.save(entity);
+        }
     }
 
     private void saveBatchMenuResource(List<SysMenuForm> sysMenuForms) {
@@ -475,7 +481,10 @@ public class InnerSysMenuServiceImpl implements InnerSysMenuService {
         });
         // 保存按钮、接口
         if (CollectionUtil.isNotEmpty(menuResourceEntities)) {
-            sysMenuResourceService.saveBatch(menuResourceEntities);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysMenuResourceEntity entity : menuResourceEntities) {
+                sysMenuResourceService.save(entity);
+            }
         }
     }
 

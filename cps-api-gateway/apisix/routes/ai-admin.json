@@ -1,0 +1,48 @@
+{
+  "id": "ai-governance",
+  "name": "AI 能力治理（:9073）",
+  "desc": "AI 能力治理（:9073）",
+  "uri": "/api/ai/*",
+  "methods": [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "PATCH",
+    "OPTIONS",
+    "HEAD"
+  ],
+  "upstream": {
+    "type": "roundrobin",
+    "scheme": "http",
+    "pass_host": "rewrite",
+    "nodes": {
+      "host.docker.internal:9073": 1
+    },
+    "timeout": {
+      "connect": 2,
+      "send": 10,
+      "read": 30
+    },
+    "upstream_host": "host.docker.internal"
+  },
+  "plugins": {
+    "limit-count": {
+      "count": 300,
+      "time_window": 60,
+      "key": "remote_addr",
+      "key_type": "var",
+      "rejected_code": 429,
+      "show_limit_quota_header": true
+    },
+    "limit-req": {
+      "burst": 100,
+      "rate": 200,
+      "conn": 2000,
+      "default_conn_delay": 0.1,
+      "rejected_code": 503,
+      "key": "remote_addr",
+      "key_type": "var"
+    }
+  }
+}

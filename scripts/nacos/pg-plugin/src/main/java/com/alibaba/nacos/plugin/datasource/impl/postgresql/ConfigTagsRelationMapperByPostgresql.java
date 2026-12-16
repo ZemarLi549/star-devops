@@ -1,0 +1,168 @@
+/*
+ * Copyright 1999-2022 Alibaba Group Holding Ltd.
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.alibaba.nacos.plugin.datasource.impl.postgresql;
+
+import com.alibaba.nacos.common.utils.ArrayUtils;
+import com.alibaba.nacos.common.utils.StringUtils;
+import com.alibaba.nacos.plugin.datasource.constants.DatabaseTypeConstant;
+import com.alibaba.nacos.plugin.datasource.constants.FieldConstant;
+import com.alibaba.nacos.plugin.datasource.mapper.ConfigTagsRelationMapper;
+import com.alibaba.nacos.plugin.datasource.mapper.ext.WhereBuilder;
+import com.alibaba.nacos.plugin.datasource.model.MapperContext;
+import com.alibaba.nacos.plugin.datasource.model.MapperResult;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * The PostgreSQL implementation of ConfigTagsRelationMapper.
+ *
+ * @author Long Yu
+ * @author lingGao
+ **/
+public class ConfigTagsRelationMapperByPostgresql extends AbstractMapperByPostgresql implements ConfigTagsRelationMapper {
+
+    @Override
+    public MapperResult findConfigInfo4PageFetchRows(MapperContext context) {
+        final String tenant = (String) context.getWhereParameter(FieldConstant.TENANT_ID);
+        final String dataId = (String) context.getWhereParameter(FieldConstant.DATA_ID);
+        final String group = (String) context.getWhereParameter(FieldConstant.GROUP_ID);
+        final String appName = (String) context.getWhereParameter(FieldConstant.APP_NAME);
+        final String content = (String) context.getWhereParameter(FieldConstant.CONTENT);
+        final String[] tagArr = (String[]) context.getWhereParameter(FieldConstant.TAG_ARR);
+
+        List<Object> paramList = new ArrayList<>();
+
+        StringBuilder innerWhere = new StringBuilder(" WHERE ");
+        innerWhere.append(" a.tenant_id = ? ");
+        paramList.add(tenant);
+
+        if (StringUtils.isNotBlank(dataId)) {
+            innerWhere.append(" AND a.data_id = ? ");
+            paramList.add(dataId);
+        }
+        if (StringUtils.isNotBlank(group)) {
+            innerWhere.append(" AND a.group_id = ? ");
+            paramList.add(group);
+        }
+        if (StringUtils.isNotBlank(appName)) {
+            innerWhere.append(" AND a.app_name = ? ");
+            paramList.add(appName);
+        }
+        if (!StringUtils.isBlank(content)) {
+            innerWhere.append(" AND a.content LIKE ? ");
+            paramList.add(content);
+        }
+        innerWhere.append(" AND b.tag_name IN (");
+        for (int i = 0; i < tagArr.length; i++) {
+            if (i != 0) {
+                innerWhere.append(", ");
+            }
+            innerWhere.append("?");
+            paramList.add(tagArr[i]);
+        }
+        innerWhere.append(") ");
+
+        final String sql = "SELECT c.id, c.data_id, c.group_id, c.tenant_id, c.app_name, c.content, c.md5, c.type, c.encrypted_data_key, c.c_desc, "
+                + "STRING_AGG(DISTINCT d.tag_name, ',') as config_tags "
+                + "FROM ("
+                + "SELECT DISTINCT a.id, a.data_id, a.group_id, a.tenant_id, a.app_name, a.content, a.md5, a.type, a.encrypted_data_key, a.c_desc "
+                + "FROM config_info a LEFT JOIN config_tags_relation b ON a.id = b.id"
+                + innerWhere
+                + "LIMIT " + context.getPageSize() + " OFFSET " + context.getStartRow()
+                + ") c LEFT JOIN config_tags_relation d ON c.id = d.id "
+                + "GROUP BY c.id, c.data_id, c.group_id, c.tenant_id, c.app_name, c.content, c.md5, c.type, c.encrypted_data_key, c.c_desc";
+
+        return new MapperResult(sql, paramList);
+    }
+
+    @Override
+    public MapperResult findConfigInfoLike4PageFetchRows(MapperContext context) {
+        final String tenant = (String) context.getWhereParameter(FieldConstant.TENANT_ID);
+        final String dataId = (String) context.getWhereParameter(FieldConstant.DATA_ID);
+        final String group = (String) context.getWhereParameter(FieldConstant.GROUP_ID);
+        final String appName = (String) context.getWhereParameter(FieldConstant.APP_NAME);
+        final String content = (String) context.getWhereParameter(FieldConstant.CONTENT);
+        final String[] tagArr = (String[]) context.getWhereParameter(FieldConstant.TAG_ARR);
+        final String[] types = (String[]) context.getWhereParameter(FieldConstant.TYPE);
+
+        List<Object> paramList = new ArrayList<>();
+
+        // Nacos 3.0.0 自带的 WhereBuilder 不支持括号分组，且 limit 会渲染成 MySQL 的 "LIMIT offset,size"，
+        // 这里改为手写 PostgreSQL 语法，语义与官方 3.1.x 插件保持一致。
+        StringBuilder innerWhere = new StringBuilder(" WHERE ");
+        innerWhere.append(" a.tenant_id LIKE ? ");
+        paramList.add(tenant);
+
+        if (StringUtils.isNotBlank(dataId)) {
+            innerWhere.append(" AND a.data_id LIKE ? ");
+            paramList.add(dataId);
+        }
+        if (StringUtils.isNotBlank(group)) {
+            innerWhere.append(" AND a.group_id LIKE ? ");
+            paramList.add(group);
+        }
+        if (StringUtils.isNotBlank(appName)) {
+            innerWhere.append(" AND a.app_name = ? ");
+            paramList.add(appName);
+        }
+        if (StringUtils.isNotBlank(content)) {
+            innerWhere.append(" AND a.content LIKE ? ");
+            paramList.add(content);
+        }
+        if (!ArrayUtils.isEmpty(tagArr)) {
+            innerWhere.append(" AND (");
+            for (int i = 0; i < tagArr.length; i++) {
+                if (i != 0) {
+                    innerWhere.append(" OR ");
+                }
+                innerWhere.append("b.tag_name LIKE ?");
+                paramList.add(tagArr[i]);
+            }
+            innerWhere.append(") ");
+        }
+        if (!ArrayUtils.isEmpty(types)) {
+            innerWhere.append(" AND a.type IN (");
+            for (int i = 0; i < types.length; i++) {
+                if (i != 0) {
+                    innerWhere.append(", ");
+                }
+                innerWhere.append("?");
+                paramList.add(types[i]);
+            }
+            innerWhere.append(") ");
+        }
+
+        final String sql = "SELECT c.id, c.data_id, c.group_id, c.tenant_id, c.app_name, c.content, c.md5, c.encrypted_data_key, c.type, c.c_desc, "
+                + "STRING_AGG(DISTINCT d.tag_name, ',') as config_tags "
+                + "FROM ("
+                + "SELECT DISTINCT a.id, a.data_id, a.group_id, a.tenant_id, a.app_name, a.content, a.md5, a.type, a.encrypted_data_key, a.c_desc "
+                + "FROM config_info a LEFT JOIN config_tags_relation b ON a.id = b.id"
+                + innerWhere
+                + "LIMIT " + context.getPageSize() + " OFFSET " + context.getStartRow()
+                + ") c "
+                + "LEFT JOIN config_tags_relation d ON c.id = d.id "
+                + "GROUP BY c.id, c.data_id, c.group_id, c.tenant_id, c.app_name, c.content, c.md5, c.type, c.encrypted_data_key, c.c_desc";
+
+        return new MapperResult(sql, paramList);
+    }
+
+    @Override
+    public String getDataSource() {
+        return DatabaseTypeConstant.POSTGRESQL;
+    }
+}

@@ -2,9 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PID_FILE="$ROOT_DIR/cpo-ai-productivity-front/logs/service.pid"
+PID_FILE="$ROOT_DIR/cps-ai-productivity-front/logs/service.pid"
 PORT="${FRONT_PORT:-3011}"
-PROCESS_PATTERN="$ROOT_DIR/cpo-ai-productivity-front/node_modules/.bin/vite --host 0.0.0.0 --port $PORT"
+PROCESS_PATTERN="$ROOT_DIR/cps-ai-productivity-front/node_modules/.bin/vite --host 0.0.0.0 --port $PORT"
 
 if [ ! -f "$PID_FILE" ]; then
   LEGACY_PIDS="$(pgrep -f "$PROCESS_PATTERN" || true)"
@@ -15,7 +15,7 @@ if [ ! -f "$PID_FILE" ]; then
   while read -r PID; do
     [ -n "$PID" ] || continue
     kill "$PID" 2>/dev/null || true
-    echo "stopped stray process: cpo-ai-productivity-front ($PID)"
+    echo "stopped stray process: cps-ai-productivity-front ($PID)"
   done <<< "$LEGACY_PIDS"
   exit 0
 fi
@@ -33,9 +33,9 @@ if kill -0 "$PID" 2>/dev/null; then
   if kill -0 "$PID" 2>/dev/null; then
     kill -9 "$PID" 2>/dev/null || true
   fi
-  echo "stopped: cpo-ai-productivity-front ($PID)"
+  echo "stopped: cps-ai-productivity-front ($PID)"
 else
-  echo "process not running: cpo-ai-productivity-front ($PID)"
+  echo "process not running: cps-ai-productivity-front ($PID)"
 fi
 
 rm -f "$PID_FILE"
@@ -50,7 +50,7 @@ if [ -n "$LEGACY_PIDS" ]; then
       if kill -0 "$LEGACY_PID" 2>/dev/null; then
         kill -9 "$LEGACY_PID" 2>/dev/null || true
       fi
-      echo "stopped stray process: cpo-ai-productivity-front ($LEGACY_PID)"
+      echo "stopped stray process: cps-ai-productivity-front ($LEGACY_PID)"
     fi
   done <<< "$LEGACY_PIDS"
 fi

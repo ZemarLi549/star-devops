@@ -15,6 +15,10 @@ nginx:
   url: http://172.30.94.78:80
 
 captcha:
+  # 必须关掉：前端登录页没有验证码控件（也不提交 captchaId/captchaTrack），
+  # 开着的话登录接口会走验证码校验并直接失败。
+  # 不写这个键默认是 true（见 UserServiceImpl 的 ${captcha.enable:true}）。
+  enable: false
   prefix: captcha
   expire:
     default: 10000
@@ -76,10 +80,10 @@ spring:
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
-      driver-class-name: com.mysql.jdbc.Driver
-      url: jdbc:mysql://172.30.94.79:23306/aiops_resource?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
-      username: root
-      password: 5wTOkcpffV17Okj6
+      driver-class-name: org.postgresql.Driver
+      url: jdbc:postgresql://172.30.94.79:5432/aiops_resource?currentSchema=public&stringtype=unspecified
+      username: postgres
+      password: <改成 PG 的密码>
       initial-size: 10
       max-active: 100
       min-idle: 10
@@ -115,3 +119,10 @@ management:
   endpoint:
     health:
       enabled: true
+
+# MyBatis-Plus 配置。
+# jdbc-type-for-null: Oracle 不接受 setNull(i, Types.OTHER)（Invalid column type: 1111），
+# 必须显式指定为 NULL，否则任何带 null 条件的查询在 Oracle 上都会报错。
+mybatis-plus:
+  configuration:
+    jdbc-type-for-null: NULL

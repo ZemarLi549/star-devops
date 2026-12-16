@@ -59,6 +59,21 @@ public class SysMenuServiceImpl extends MPJBaseServiceImpl<SysMenuMapper, SysMen
     }
 
     @Override
+    public List<SysMenuEntity> listValidByRoleIds(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        MPJLambdaWrapper wrapper = new MPJLambdaWrapper<SysMenuEntity>()
+                .selectAll(SysMenuEntity.class)
+                .leftJoin(SysRoleMenuEntity.class, SysRoleMenuEntity::getMenuId, SysMenuEntity::getMenuId)
+                .in(SysRoleMenuEntity::getRoleId, roleIds)
+                .eq(SysMenuEntity::getIsvalid, true)
+                .orderByAsc(SysMenuEntity::getMenuId);
+
+        return this.selectJoinList(SysMenuEntity.class, wrapper);
+    }
+
+    @Override
     public List<SysMenuEntity> findByMenuNo(List<String> menuNos) {
         return this.lambdaQuery()
                 .eq(SysMenuEntity::getIsvalid, true)
@@ -107,7 +122,8 @@ public class SysMenuServiceImpl extends MPJBaseServiceImpl<SysMenuMapper, SysMen
         if (isSuperAdmin) {
             menuEntities = this.listValid();
         } else {
-            List<Long> roleIds = sysUserRoleService.listRoleIdsBy(userId, workSpaceId);
+            // 有效角色 = 直接绑定到用户的角色 + 通过部门继承的角色
+            List<Long> roleIds = sysUserRoleService.listEffectiveRoleIdsBySpace(userId, workSpaceId);
             if (CollectionUtil.isNotEmpty(roleIds)) {
                 List<Long> menuIds = sysRoleMenuService.listMenuIdsBy(roleIds);
                 if (CollectionUtil.isNotEmpty(menuIds)) {

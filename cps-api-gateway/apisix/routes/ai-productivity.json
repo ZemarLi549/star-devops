@@ -1,0 +1,48 @@
+{
+  "id": "ai-productivity",
+  "name": "AI 人效服务（:9060）",
+  "desc": "AI 人效服务（:9060）",
+  "uri": "/api/productivity/*",
+  "methods": [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "PATCH",
+    "OPTIONS",
+    "HEAD"
+  ],
+  "upstream": {
+    "type": "roundrobin",
+    "scheme": "http",
+    "pass_host": "rewrite",
+    "nodes": {
+      "host.docker.internal:9060": 1
+    },
+    "timeout": {
+      "connect": 2,
+      "send": 10,
+      "read": 6
+    },
+    "upstream_host": "host.docker.internal"
+  },
+  "plugins": {
+    "limit-count": {
+      "count": 200,
+      "time_window": 60,
+      "key": "remote_addr",
+      "key_type": "var",
+      "rejected_code": 429,
+      "show_limit_quota_header": true
+    },
+    "limit-req": {
+      "burst": 100,
+      "rate": 200,
+      "conn": 2000,
+      "default_conn_delay": 0.1,
+      "rejected_code": 503,
+      "key": "remote_addr",
+      "key_type": "var"
+    }
+  }
+}

@@ -19,8 +19,64 @@ public class JWTUtil {
     
     private static final Logger logger = LoggerFactory.getLogger(JWTUtil.class);
     
-    // JWT签名密钥，实际项目中应该从配置文件中读取并使用更安全的密钥
-    private static final Key SECRET_KEY = Keys.secretKeyFor(SignatureAlgorithm.HS512);
+    /**
+     * JWT 签名密钥。
+     *
+     * 以前这里是 Keys.secretKeyFor(HS512) —— **每次进程启动随机生成一把**，
+     * 结果就是：服务一重启，浏览器里所有已登录的 token 全部失效，
+     * 首页接口报「JWT signature does not match」，用户被硬踢下线。
+     *
+     * 现在按下面的顺序取密钥，保证**重启后老 token 仍然有效**：
+     *   1) 系统属性 token.jwt-secret
+     *   2) 环境变量 TOKEN_JWT_SECRET
+     *   3) 落盘文件 ~/.auth-all/jwt.secret（首次随机生成，之后一直复用）
+     */
+    private static final Key SECRET_KEY = resolveSecretKey();
+
+    private static Key resolveSecretKey() {
+        String configured = System.getProperty("token.jwt-secret");
+        if (configured == null || configured.trim().isEmpty()) {
+            configured = System.getenv("TOKEN_JWT_SECRET");
+        }
+        if (configured != null && !configured.trim().isEmpty()) {
+            // HS512 要求密钥至少 64 字节，这里统一取 SHA-512 摘要，长度固定
+            return Keys.hmacShaKeyFor(sha512(configured.trim()));
+        }
+        return Keys.hmacShaKeyFor(readOrCreatePersistedSecret());
+    }
+
+    private static byte[] sha512(String raw) {
+        try {
+            return java.security.MessageDigest.getInstance("SHA-512").digest(raw.getBytes("UTF-8"));
+        } catch (Exception e) {
+            throw new IllegalStateException("计算 JWT 密钥摘要失败", e);
+        }
+    }
+
+    /** 读取落盘的密钥；没有就生成一份并保存。 */
+    private static byte[] readOrCreatePersistedSecret() {
+        try {
+            java.io.File dir = new java.io.File(System.getProperty("user.home", "."), ".auth-all");
+            java.io.File file = new java.io.File(dir, "jwt.secret");
+            if (file.exists()) {
+                byte[] raw = java.nio.file.Files.readAllBytes(file.toPath());
+                if (raw.length >= 64) {
+                    return raw;
+                }
+            }
+            if (!dir.exists() && !dir.mkdirs()) {
+                logger.warn("无法创建密钥目录：{}，本次使用临时密钥（重启后 token 会失效）", dir);
+                return Keys.secretKeyFor(SignatureAlgorithm.HS512).getEncoded();
+            }
+            byte[] raw = Keys.secretKeyFor(SignatureAlgorithm.HS512).getEncoded();
+            java.nio.file.Files.write(file.toPath(), raw);
+            logger.info("已生成 JWT 签名密钥：{}", file.getAbsolutePath());
+            return raw;
+        } catch (Exception e) {
+            logger.warn("读取/生成落盘 JWT 密钥失败（{}），本次使用临时密钥", e.getMessage());
+            return Keys.secretKeyFor(SignatureAlgorithm.HS512).getEncoded();
+        }
+    }
     
     // 令牌前缀，实际项目中可以从配置文件读取
     private static final String TOKEN_PREFIX = "Bearer ";

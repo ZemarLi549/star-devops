@@ -1,0 +1,48 @@
+{
+  "id": "astrbot",
+  "name": "AstrBot 对话网关（:6185，SSE 流式透传）",
+  "desc": "AstrBot 对话网关（:6185，SSE 流式透传）",
+  "uri": "/api/astrbot/*",
+  "methods": [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "PATCH",
+    "OPTIONS",
+    "HEAD"
+  ],
+  "upstream": {
+    "type": "roundrobin",
+    "scheme": "http",
+    "pass_host": "rewrite",
+    "nodes": {
+      "host.docker.internal:6185": 1
+    },
+    "timeout": {
+      "connect": 2,
+      "send": 10,
+      "read": 3600
+    },
+    "upstream_host": "host.docker.internal"
+  },
+  "plugins": {
+    "limit-count": {
+      "count": 120,
+      "time_window": 60,
+      "key": "remote_addr",
+      "key_type": "var",
+      "rejected_code": 429,
+      "show_limit_quota_header": true
+    },
+    "limit-req": {
+      "burst": 100,
+      "rate": 200,
+      "conn": 2000,
+      "default_conn_delay": 0.1,
+      "rejected_code": 503,
+      "key": "remote_addr",
+      "key_type": "var"
+    }
+  }
+}

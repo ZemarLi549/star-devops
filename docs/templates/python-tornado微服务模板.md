@@ -19,5 +19,5 @@ service-name/
 ## 接入要求
 
 - 配置通过 Nacos / 环境变量注入
-- 通过 `cpo-api-gateway` 暴露
+- 通过 `cps-api-gateway` 暴露
 - 在 `scripts_dir/` 中提供启动脚本

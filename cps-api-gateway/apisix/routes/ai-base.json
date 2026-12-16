@@ -1,0 +1,48 @@
+{
+  "id": "ai-base",
+  "name": "AI 底座运行时（:9073，含 SSE 对话）",
+  "desc": "AI 底座运行时（:9073，含 SSE 对话）",
+  "uri": "/api/ai-base/*",
+  "methods": [
+    "GET",
+    "POST",
+    "PUT",
+    "DELETE",
+    "PATCH",
+    "OPTIONS",
+    "HEAD"
+  ],
+  "upstream": {
+    "type": "roundrobin",
+    "scheme": "http",
+    "pass_host": "rewrite",
+    "nodes": {
+      "host.docker.internal:9073": 1
+    },
+    "timeout": {
+      "connect": 2,
+      "send": 300,
+      "read": 300
+    },
+    "upstream_host": "host.docker.internal"
+  },
+  "plugins": {
+    "limit-count": {
+      "count": 300,
+      "time_window": 60,
+      "key": "remote_addr",
+      "key_type": "var",
+      "rejected_code": 429,
+      "show_limit_quota_header": true
+    },
+    "limit-req": {
+      "burst": 100,
+      "rate": 200,
+      "conn": 2000,
+      "default_conn_delay": 0.1,
+      "rejected_code": 503,
+      "key": "remote_addr",
+      "key_type": "var"
+    }
+  }
+}

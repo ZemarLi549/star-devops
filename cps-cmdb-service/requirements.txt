@@ -1,0 +1,23 @@
+# cps-cmdb-service 依赖
+#
+# 说明：
+#   - 资源库与平台 RBAC 用 MySQL（PyMySQL 同步），AI 能力层用 MySQL + aiomysql（异步）
+#   - oracledb 保留：dialect=oracle 时可切回 Oracle 做兼容验证（默认不用）
+#   - agentscope 2.x 自带 AgentScope app 框架（AsyncSQLAlchemyStorage / MCPClient / Toolkit）
+
+# --- Web / 配置 ---
+tornado==6.6.2
+PyYAML==6.0.4
+uvicorn==0.56.0
+
+# --- 数据库 ---
+PyMySQL==1.2.4
+aiomysql==0.3.2
+SQLAlchemy==2.1.10
+greenlet==3.5.6
+oracledb==26.2.0
+
+# --- AI 能力层 ---
+agentscope==2.0.13
+mcp==2.3.0
+httpx==0.29.0

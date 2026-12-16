@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-SERVICE_DIR="$ROOT_DIR/cpo-ai-productivity-front"
+SERVICE_DIR="$ROOT_DIR/cps-ai-productivity-front"
 LOG_DIR="$SERVICE_DIR/logs"
 PID_FILE="$LOG_DIR/service.pid"
 LOG_FILE="$LOG_DIR/service.out"
@@ -19,14 +19,14 @@ if [ ! -d "$SERVICE_DIR/node_modules" ]; then
 fi
 
 if [ -f "$PID_FILE" ] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
-  echo "cpo-ai-productivity-front already running: $(cat "$PID_FILE")"
+  echo "cps-ai-productivity-front already running: $(cat "$PID_FILE")"
   exit 0
 fi
 
 LEGACY_PID="$(pgrep -f "$PROCESS_PATTERN" | head -n 1 || true)"
 if [ -n "$LEGACY_PID" ]; then
   echo "$LEGACY_PID" >"$PID_FILE"
-  echo "cpo-ai-productivity-front already running without pid file: $LEGACY_PID"
+  echo "cps-ai-productivity-front already running without pid file: $LEGACY_PID"
   exit 0
 fi
 
@@ -52,7 +52,7 @@ esac
 nohup env PATH="$NODE_BIN_DIR:$PATH" "${COMMAND[@]}" >>"$LOG_FILE" 2>&1 < /dev/null &
 echo $! >"$PID_FILE"
 
-echo "cpo-ai-productivity-front started: $(cat "$PID_FILE")"
+echo "cps-ai-productivity-front started: $(cat "$PID_FILE")"
 echo "mode: $MODE"
 echo "port: $PORT"
 echo "log: $LOG_FILE"

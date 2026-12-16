@@ -4,7 +4,7 @@
 
 ## 1. 先说明结论
 
-`Nightingale` 这类系统接入时，不建议把整套前端静态资源直接塞给 `KrakenD`。
+`Nightingale` 这类系统接入时，不建议把整套前端静态资源直接塞给 `APISIX`。
 
 更合理的拆法是：
 
@@ -17,7 +17,7 @@
 
 原因有两个：
 
-1. `KrakenD` 的职责是 API Gateway，不是前端静态资源托管器。
+1. `APISIX` 的职责是 API Gateway，不是前端静态资源托管器。
 2. 第三方系统通常会有大量静态资源、路由刷新、前端打包路径、`/api` 约定，这部分用 `Nginx` 处理更稳。
 
 ## 3. Nightingale 官方结构参考
@@ -49,7 +49,7 @@
 ### 方案 B：接入到统一网关路径
 
 1. Nightingale 后端仍独立部署。
-2. 在 `KrakenD` 中为 Nightingale 暴露固定 API 路径前缀。
+2. 在 `APISIX` 中为 Nightingale 暴露固定 API 路径前缀。
 3. Nightingale 前端通过反向代理或构建配置，把 `/api` 指到网关地址。
 4. 前端再作为一个微应用入口挂到鑫图平台。
 
@@ -78,7 +78,7 @@
 
 ### 第三步：接网关
 
-如果要接入 `KrakenD`，建议只代理 Nightingale 后端 API，不要把前端静态资源也走 `KrakenD`。
+如果要接入 `APISIX`，建议只代理 Nightingale 后端 API，不要把前端静态资源也走 `APISIX`。
 
 示意路径可以是：
 
@@ -89,7 +89,7 @@
 
 如果 Nightingale API 数量很多，而且路径层级不固定，那么更建议在 `Nginx` 层做完整反代，再把外层统一入口交给企业域名。
 
-原因是 `KrakenD CE` 更适合显式声明 API 路由，不适合拿来兜整个第三方系统的所有前端和后端路径。
+原因是 `APISIX` 更适合显式声明 API 路由，不适合拿来兜整个第三方系统的所有前端和后端路径。
 
 ### 第四步：统一登录
 

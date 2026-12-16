@@ -16,9 +16,9 @@
 
 本文用于指导以下组件的标准生产部署：
 
-- `cpo-basic-app-front`
-- `cpo-ai-productivity-front`
-- `cpo-ai-productivity-service`
+- `cps-basic-app-front`
+- `cps-ai-productivity-front`
+- `cps-ai-productivity-service`
 - `Nacos`
 - `AstrBot`
 - `Elasticsearch`
@@ -41,18 +41,18 @@
 
 截至 2026-08-15，当前代码的真实边界如下：
 
-- `cpo-ai-productivity-front`
+- `cps-ai-productivity-front`
   - 已完成独立微前端落地
   - 可独立访问，也可被宿主 qiankun 挂载
   - 已内置 `人效概览` 与 `采集配置` 两个子菜单
-- `cpo-ai-productivity-service`
+- `cps-ai-productivity-service`
   - 已可提供人效概览、最新采集报告、AstrBot 状态、日报生成、通知接口
   - 当前配置加载方式是：
     - 本地 `config/application.yaml`
     - 环境变量覆盖
   - 代码中保留了 `nacos.server-addr / namespace / group / data-id` 等坐标
   - 但 **当前版本尚未直接通过 Nacos SDK 主动拉取配置**
-- `cpo-feishu-collector-plugin`
+- `cps-feishu-collector-plugin`
   - 已支持用户独立 OAuth 授权
   - 已支持聊天采集、过滤和本地报告
   - 已支持一次性采集与守护运行
@@ -74,13 +74,13 @@
   |
   v
 Nginx / LB
-  ├─ /                         -> cpo-basic-app-front 静态资源
-  ├─ /ai-productivity/         -> cpo-ai-productivity-front 静态资源
-  ├─ /productivity-api/        -> cpo-ai-productivity-service:9060
+  ├─ /                         -> cps-basic-app-front 静态资源
+  ├─ /ai-productivity/         -> cps-ai-productivity-front 静态资源
+  ├─ /productivity-api/        -> cps-ai-productivity-service:9060
   ├─ /auth/                    -> auth-all
   └─ 其他业务代理              -> 现有平台后端
 
-cpo-ai-productivity-service
+cps-ai-productivity-service
   ├─ 读取 application.yaml / ENV
   ├─ 接收采集器上报
   ├─ 写入本地事件目录
@@ -104,12 +104,12 @@ AstrBot
 
 ```text
 共享：
-  ├─ cpo-basic-app-front
+  ├─ cps-basic-app-front
   ├─ 用户主数据 MySQL
   └─ 统一登录 auth-all
 
 按空间独立：
-  ├─ cpo-ai-productivity-service
+  ├─ cps-ai-productivity-service
   ├─ Elasticsearch
   ├─ AstrBot 配置空间
   └─ 空间侧 Nacos 配置分组 / dataId
@@ -130,9 +130,9 @@ AstrBot
 | 组件 | 建议端口 | 说明 |
 | --- | ---: | --- |
 | Nginx | 80 / 443 | 对外统一入口 |
-| cpo-basic-app-front | 静态托管 | 不建议直接暴露 Vite |
-| cpo-ai-productivity-front | 静态托管 | 建议挂到 `/ai-productivity/` |
-| cpo-ai-productivity-service | 9060 | Tornado 后端 |
+| cps-basic-app-front | 静态托管 | 不建议直接暴露 Vite |
+| cps-ai-productivity-front | 静态托管 | 建议挂到 `/ai-productivity/` |
+| cps-ai-productivity-service | 9060 | Tornado 后端 |
 | Nacos | 8848 | 配置中心 |
 | Elasticsearch | 9200 | REST |
 | AstrBot | 6185 | AI 摘要服务 |
@@ -144,16 +144,16 @@ AstrBot
 
 ```text
 /data/apps/star-devops/
-├─ cpo-basic-app-front/
+├─ cps-basic-app-front/
 │  └─ dist/
-├─ cpo-ai-productivity-front/
+├─ cps-ai-productivity-front/
 │  └─ dist/
-├─ cpo-ai-productivity-service/
+├─ cps-ai-productivity-service/
 │  ├─ app.py
 │  ├─ config/application.yaml
 │  ├─ logs/
 │  └─ data/
-├─ cpo-api-gateway/
+├─ cps-api-gateway/
 └─ scripts_dir/
 ```
 
@@ -162,7 +162,7 @@ AstrBot
 ### 6.1 构建微前端
 
 ```bash
-cd cpo-ai-productivity-front
+cd cps-ai-productivity-front
 PATH=/home/kali/.hermes/node/bin:$PATH npm install
 PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 ```
@@ -170,13 +170,13 @@ PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 构建产物：
 
 ```text
-cpo-ai-productivity-front/dist/
+cps-ai-productivity-front/dist/
 ```
 
 ### 6.2 构建宿主
 
 ```bash
-cd cpo-basic-app-front
+cd cps-basic-app-front
 PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 ```
 
@@ -309,7 +309,7 @@ docs/templates/nginx-ai-productivity-prod.conf
 
 ```bash
 bash scripts_dir/start-cpo-ai-productivity-service.sh
-bash scripts_dir/stop-python-service.sh cpo-ai-productivity-service
+bash scripts_dir/stop-python-service.sh cps-ai-productivity-service
 ```
 
 ### 8.2 后端目录要求
@@ -340,6 +340,8 @@ bash scripts_dir/stop-python-service.sh cpo-ai-productivity-service
 
 - `server.port`
 - `collector.data-root`
+- `collector.upload-token`（**生产必配**：采集器上报凭证，不配则不校验；配了必须同时把
+  `X-Upload-Token` 加进 KrakenD 每个端点的 `input_headers`，否则网关会丢掉该头直接 401）
 - `storage.local-data-root`
 - `storage.event-data-root`
 - `storage.raw-retention-days`
@@ -360,14 +362,14 @@ bash scripts_dir/stop-python-service.sh cpo-ai-productivity-service
 
 ```ini
 [Unit]
-Description=cpo-ai-productivity-service
+Description=cps-ai-productivity-service
 After=network.target
 
 [Service]
 Type=simple
-WorkingDirectory=/data/apps/star-devops/cpo-ai-productivity-service
+WorkingDirectory=/data/apps/star-devops/cps-ai-productivity-service
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/data/apps/star-devops/cpo-ai-productivity-service/.venv/bin/python app.py
+ExecStart=/data/apps/star-devops/cps-ai-productivity-service/.venv/bin/python app.py
 Restart=always
 RestartSec=5
 User=star
@@ -443,7 +445,7 @@ dataId    = cpo-ai-productivity-common.yaml
 
 ### 9.5 当前服务的 Nacos 落地建议
 
-由于当前 `cpo-ai-productivity-service` 尚未内置 Nacos SDK 主动拉取逻辑，生产建议采用：
+由于当前 `cps-ai-productivity-service` 尚未内置 Nacos SDK 主动拉取逻辑，生产建议采用：
 
 1. 在 Nacos 维护标准配置
 2. 由发布系统拉取配置
@@ -461,13 +463,13 @@ server:
   port: 9060
 
 storage:
-  local-data-root: /data/apps/star-devops/cpo-ai-productivity-service/data
-  event-data-root: /data/apps/star-devops/cpo-ai-productivity-service/data/events
+  local-data-root: /data/apps/star-devops/cps-ai-productivity-service/data
+  event-data-root: /data/apps/star-devops/cps-ai-productivity-service/data/events
   raw-retention-days: 15
   summary-retention-days: 180
 
 collector:
-  data-root: /data/apps/star-devops/cpo-ai-productivity-service/data/uploads
+  data-root: /data/apps/star-devops/cps-ai-productivity-service/data/uploads
 
 elasticsearch:
   enabled: true
@@ -541,6 +543,10 @@ AstrBot 用于：
 
 若未配置，前端仍可访问，但 AI 日报按钮只会显示失败提示或未就绪状态。
 
+### 11.4 部署与凭据
+
+AstrBot 的容器启动、初始登录密码、登录取 JWT、创建 API Key、配置模型提供商的具体步骤见《AI人效自动化部署与操作指导》第 5 节。
+
 ## 12. 生产启停脚本
 
 ### 12.1 前端
@@ -559,7 +565,7 @@ bash scripts_dir/stop-cpo-ai-productivity-front.sh
 
 ```bash
 bash scripts_dir/start-cpo-ai-productivity-service.sh
-bash scripts_dir/stop-python-service.sh cpo-ai-productivity-service
+bash scripts_dir/stop-python-service.sh cps-ai-productivity-service
 ```
 
 ### 12.3 网关
@@ -579,9 +585,9 @@ bash scripts_dir/stop-cpo-api-gateway-binary.sh
 2. 发布或重启 `auth-all`
 3. 确认 `auth-all` 已加载 `ai-productivity.json`
 4. 首次环境执行 `POST /metaAndMenu/ai-productivity`
-5. 发布 `cpo-ai-productivity-service`
+5. 发布 `cps-ai-productivity-service`
 6. 检查 `9060/healthz`
-7. 发布 `cpo-ai-productivity-front` 静态资源
+7. 发布 `cps-ai-productivity-front` 静态资源
 8. 确认 `/auth/meta` 已返回 `ai-productivity`
 9. 灰度验证 `/ai-productivity`
 
@@ -637,7 +643,7 @@ curl http://127.0.0.1:<auth-port>/auth/meta
 
 ### 15.2 后端回滚
 
-- 回滚 `cpo-ai-productivity-service`
+- 回滚 `cps-ai-productivity-service`
 - 保持数据目录不删
 - 保持 ES 索引不删
 
@@ -658,10 +664,10 @@ curl http://127.0.0.1:<auth-port>/auth/meta
 当前生产交付最稳妥的组合是：
 
 - 前端：
-  - `cpo-basic-app-front` + `cpo-ai-productivity-front`
+  - `cps-basic-app-front` + `cps-ai-productivity-front`
   - 统一由 Nginx 静态托管
 - 后端：
-  - `cpo-ai-productivity-service`
+  - `cps-ai-productivity-service`
   - Tornado 独立进程运行
 - 配置：
   - Nacos 作为标准配置源

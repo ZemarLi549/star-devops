@@ -11,6 +11,7 @@ import com.iflytek.itsc.auth.resource.manager.mapper.SysMenuResourceMapper;
 import com.iflytek.itsc.auth.resource.manager.service.base.SysMenuResourceService;
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -49,5 +50,18 @@ public class SysMenuResourceServiceImpl extends MPJBaseServiceImpl<SysMenuResour
         List<SysMenuResourceEntity> list = this.baseMapper.selectList(wrapper);
 
         return list;
+    }
+
+    @Override
+    public List<SysMenuResourceEntity> listByRoleIds(Collection<Long> roleIds) {
+        if (roleIds == null || roleIds.isEmpty()) {
+            return new ArrayList<>();
+        }
+        MPJLambdaWrapper<SysMenuResourceEntity> wrapper = new MPJLambdaWrapper<SysMenuResourceEntity>()
+                .select(SysMenuResourceEntity::getPath)
+                .select(SysMenuResourceEntity::getMethod)
+                .leftJoin(SysRoleMenuEntity.class, SysRoleMenuEntity::getMenuId, SysMenuResourceEntity::getMenuId)
+                .in(SysRoleMenuEntity::getRoleId, roleIds);
+        return this.baseMapper.selectList(wrapper);
     }
 }

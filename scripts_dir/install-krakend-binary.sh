@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
+# ===========================================================
+# 本地开发用的 KrakenD 二进制版网关。
+#
+# 生产网关已切换为 Apache APISIX（见 cps-api-gateway/apisix/ 与
+# scripts_dir/start-cpo-api-gateway.sh），本脚本仅供本地开发环境使用。
+# ===========================================================
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-INSTALL_DIR="${KRAKEND_INSTALL_DIR:-$ROOT_DIR/cpo-api-gateway/.local/bin}"
+INSTALL_DIR="${KRAKEND_INSTALL_DIR:-$ROOT_DIR/cps-api-gateway/.local/bin}"
 VERSION="${KRAKEND_VERSION:-2.13.8}"
 
 case "$(uname -m)" in

@@ -19,7 +19,7 @@
 
 ```text
 用户本机 / 托管机器
-  └─ cpo-feishu-collector-plugin
+  └─ cps-feishu-collector-plugin
       ├─ 用户 OAuth 授权
       ├─ 本地过滤
       ├─ 本地 raw-chat 落盘
@@ -27,7 +27,7 @@
       └─ 上传到 AI 人效服务
 
 服务端
-  └─ cpo-ai-productivity-service
+  └─ cps-ai-productivity-service
       ├─ 接收插件上报
       ├─ 本地事件归档
       ├─ 写入 Elasticsearch
@@ -57,7 +57,7 @@
 
 后续扩展到全公司时，推荐按组织 / 部门独立部署空间：
 
-- 每个组织可独立部署一套 `cpo-ai-productivity-service`
+- 每个组织可独立部署一套 `cps-ai-productivity-service`
 - 每个组织可独立使用一套 ES 集群，或在共享 ES 中使用独立 index 前缀
 - 全公司统一复用一套 MySQL 用户表
 - 平台统一维护空间注册表
@@ -114,7 +114,7 @@
 
 存储位置：
 
-- 当前本地：`cpo-feishu-collector-plugin/data/<userId>/raw-chat/*.json`
+- 当前本地：`cps-feishu-collector-plugin/data/<userId>/raw-chat/*.json`
 - 目标服务端：Elasticsearch
 
 用途：
@@ -143,7 +143,7 @@
 
 存储位置：
 
-- `cpo-ai-productivity-service/data/ai-summary/...`
+- `cps-ai-productivity-service/data/ai-summary/...`
 - 后续统一进入 Elasticsearch
 
 用途：
@@ -291,7 +291,7 @@
 
 ### 9.2 组织独立层
 
-- `cpo-ai-productivity-service`
+- `cps-ai-productivity-service`
 - Elasticsearch
 - 采集结果索引
 - AI 摘要索引

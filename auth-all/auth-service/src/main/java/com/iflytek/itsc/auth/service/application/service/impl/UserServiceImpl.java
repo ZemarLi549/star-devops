@@ -25,7 +25,7 @@ import com.iflytek.itsc.auth.service.service.ResourceUserService;
 import com.iflytek.itsc.auth.service.service.LdapAuthenticationService;
 import com.iflytek.itsc.auth.service.util.JsonUtil;
 import com.iflytek.itsc.auth.service.util.JWTUtil;
-import com.iflytek.itsc.auth.service.util.HMacUtil;
+import com.iflytek.itsc.util.security.PasswordUtils;
 import com.iflytek.itsc.auth.service.common.response.RestResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
@@ -284,7 +284,7 @@ public class UserServiceImpl implements UserService {
             ldapAuthenticationService.authenticate(loginRequest.getAccount(), loginRequest.getPassword());
             return resourceUser;
         }
-        if (!HMacUtil.hMacMd5(loginRequest.getPassword()).equals(resourceUser.getBaseInfo().getPasswd())) {
+        if (!PasswordUtils.matches(loginRequest.getPassword(), resourceUser.getBaseInfo().getPasswd())) {
             throw new AuthBizException(ErrorCodeEnum.USER_PASSWORD_ERROR);
         }
         return resourceUser;

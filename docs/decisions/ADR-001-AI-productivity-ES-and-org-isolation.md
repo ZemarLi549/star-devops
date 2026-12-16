@@ -33,7 +33,7 @@ AI 人效自动化系统后续不只是给单个试点团队使用，而是计�
 2. 最终统计结果也统一进入 Elasticsearch。
 3. AI 产出的事项抽取结果、日报摘要、周报摘要、趋势快照优先进入 Elasticsearch。
 4. 每个组织 / 部门允许独立部署一套：
-   - `cpo-ai-productivity-service`
+   - `cps-ai-productivity-service`
    - 对应的 Elasticsearch 集群或独立 index 空间
 5. 全公司统一复用一套 MySQL 用户表，作为身份主数据源。
 6. 各组织后端通过共享用户表中的稳定身份字段完成用户关联，推荐至少使用：

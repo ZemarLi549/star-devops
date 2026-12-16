@@ -37,7 +37,7 @@
 ### 步骤 2：初始化采集器
 
 ```bash
-cd cpo-feishu-collector-plugin
+cd cps-feishu-collector-plugin
 cp config/application.example.yaml config/application.yaml
 bash bin/install.sh E0028517
 ```
@@ -102,7 +102,7 @@ bash bin/stop.sh
 清理本机历史文件：
 
 ```bash
-cd cpo-feishu-collector-plugin
+cd cps-feishu-collector-plugin
 bash bin/clean-history.sh
 ```
 

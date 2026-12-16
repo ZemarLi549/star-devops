@@ -5,6 +5,7 @@ import com.github.yulichang.toolkit.JoinWrappers;
 import com.iflytek.itsc.auth.common.util.UserInfoContext;
 import com.iflytek.itsc.auth.resource.manager.common.constants.Constant;
 import com.iflytek.itsc.auth.resource.manager.common.exception.AuthBizException;
+import com.iflytek.itsc.auth.resource.manager.common.utils.DbDialectUtils;
 import com.iflytek.itsc.auth.resource.manager.service.inner.InnerSysDataGroupService;
 import com.iflytek.itsc.auth.resource.manager.domain.builder.SysDataGroupBuilder;
 import com.iflytek.itsc.auth.resource.manager.domain.dto.DataGroupDeliverDTO;
@@ -204,12 +205,11 @@ public class InnerSysDataGroupServiceImpl implements InnerSysDataGroupService {
     }
 
     private Integer findSortNum(Long workSpaceId, Long parentId) {
-        SysDataGroupEntity allDG = sysDataGroupService.lambdaQuery()
-                .eq(SysDataGroupEntity::getWorkSpaceId, workSpaceId)
-                .eq(SysDataGroupEntity::getParentId, parentId)
-                .orderByDesc(SysDataGroupEntity::getSortNum)
-                .last("limit 1")
-                .one();
+        SysDataGroupEntity allDG = DbDialectUtils.firstOrNull(sysDataGroupService,
+                sysDataGroupService.lambdaQuery()
+                        .eq(SysDataGroupEntity::getWorkSpaceId, workSpaceId)
+                        .eq(SysDataGroupEntity::getParentId, parentId)
+                        .orderByDesc(SysDataGroupEntity::getSortNum));
         // 获取最后一个数字
         Integer sortNum = 0;
         if (null != allDG) {

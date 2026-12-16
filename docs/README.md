@@ -12,7 +12,10 @@
 - `AI人效自动化功能汇总与安全授权说明.md`
 - `AI人效空间数据清理与保留策略.md`
 - `AI人效自动化生产标准部署手册.md`
+- `CMDB智能查询统计子应用架构方案.md`
 - `api-gateway说明.md`
+- `Nacos3.1.2单机部署.md`
+- `Nacos3.1.2三节点集群部署.md`
 - `decisions/`
 - `Nightingale前后端接入示例.md`
 - `微服务接入总流程.md`

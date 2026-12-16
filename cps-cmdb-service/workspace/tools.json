@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "cmdb-local": {
+      "name": "cmdb-local",
+      "transport": "streamableHttp",
+      "url": "http://127.0.0.1:9071/mcp",
+      "enabled_tools": [
+        "cmdb_search",
+        "cmdb_get_maintainer",
+        "cmdb_topology",
+        "cmdb_stat_my",
+        "cmdb_stat_dept",
+        "cmdb_list_resources"
+      ]
+    }
+  }
+}

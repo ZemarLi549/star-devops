@@ -1,0 +1,49 @@
+# =====================================================================
+# cps-cmdb-service 配置样例
+# 复制为 config/application.yaml 后按环境修改。
+# =====================================================================
+
+server:
+  host: 0.0.0.0
+  port: 9070
+
+datasource:
+  # 资源库统一走 MySQL（与 auth-all 的 aiops_resource 同库）
+  # dialect 仍保留 oracle 选项，验证 Oracle 兼容性时可临时切回去
+  dialect: ${CMDB_DB_DIALECT:mysql}
+  host: ${CMDB_DB_HOST:127.0.0.1}
+  port: ${CMDB_DB_PORT:3306}
+  database: ${CMDB_DB_NAME:aiops_resource}
+  username: ${CMDB_DB_USER:root}
+  password: ${CMDB_DB_PASSWORD:123456}
+  # 仅 dialect=oracle 时生效（thin 模式无需 Instant Client）
+  dsn: ${CMDB_ORACLE_DSN:127.0.0.1:1521/AIOPS_RESOURCE}
+
+# AI 能力层（skill / mcp / plugin / 授权下放 / 飞书通道）放 MySQL，
+# 与 AgentScope 的 AsyncSQLAlchemyStorage 共用同一个库；
+# CMDB 资源库仍在上面的 datasource（Oracle）里。
+ai-datasource:
+  host: ${AI_DB_HOST:127.0.0.1}
+  port: ${AI_DB_PORT:3306}
+  database: ${AI_DB_NAME:cmdb_ai}
+  username: ${AI_DB_USER:root}
+  password: ${AI_DB_PASSWORD:123456}
+
+auth:
+  # 用于校验前端带来的 Token 并取当前登录账号
+  base-url: ${AUTH_BASE_URL:http://127.0.0.1:9004}
+
+ai:
+  # openai | anthropic
+  # anthropic 协议兼容 MiniMax / Claude 的 anthropic 端点
+  provider: ${AI_PROVIDER:anthropic}
+  model: ${AI_MODEL:MiniMax-M3}
+  # 密钥只从环境变量注入，不要写进配置文件
+  api-key: ${AI_API_KEY:}
+  base-url: ${AI_BASE_URL:https://api.minimaxi.com/anthropic}
+  stream: true
+  # AgentScope 工作区（技能 SKILL.md / 领域知识 / MCP 配置）
+  workspace: ${AI_WORKSPACE:}
+  # 内置 MCP Server（streamable-http），只监听本机
+  mcp-host: ${AI_MCP_HOST:127.0.0.1}
+  mcp-port: ${AI_MCP_PORT:9071}

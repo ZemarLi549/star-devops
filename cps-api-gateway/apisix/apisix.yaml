@@ -1,0 +1,53 @@
+# =====================================================================
+# APISIX 基础配置（覆盖镜像内置的 conf/config.yaml）
+#
+# 结构对齐 **APISIX 3.11** 的 schema（3.11 与 3.13 有个关键差别）：
+#   - `etcd` 段必须挂在 `deployment` 下面（`deployment.etcd.host`）；
+#     顶层 `etcd:` 是 3.13 才有的写法，**3.11 不认** —— 写错的话 etcd 地址
+#     会静默退回 127.0.0.1:2379，容器起不来，报
+#     "all etcd nodes are unavailable"
+#   - `deployment.role` = traditional —— 单实例 + etcd 存路由
+#   - `deployment.admin` —— Admin API（改路由用），监听 9180
+#   - `apisix.node_listen` = 9000 —— 沿用原网关端口，nginx upstream 不用改
+#
+# 路由本身不在这个文件里，而是放在 routes/*.json，
+# 由 bootstrap-routes.sh 通过 Admin API 推到 etcd。
+# =====================================================================
+
+deployment:
+  role: traditional
+  role_traditional:
+    # 路由存在 etcd，Admin API 的写操作会落到 etcd
+    config_provider: etcd
+
+  admin:
+    # Admin API 端口
+    admin_listen:
+      listen: 0.0.0.0
+      port: 9180
+    # Admin API 的来源 IP 白名单。默认只有 127.0.0.1/24，但宿主机通过
+    # 127.0.0.1:9180 访问时，容器看到的来源是 docker bridge 网关
+    # （172.17.0.1 之类），不放行会直接 403。端口本身只绑宿主机回环。
+    allow_admin:
+      - 127.0.0.1/24
+      - 172.16.0.0/12
+      - 192.168.0.0/16
+    # 生产必须设置 admin key，否则 Admin API 等于裸奔
+    admin_key_required: true
+    admin_key:
+      - name: admin
+        key: "${{APISIX_ADMIN_KEY:=edd1c9f034335f136f87ad84b625c8f1}}"
+        role: admin
+
+  etcd:
+    # 3.11 里 etcd 配置在 deployment 下面
+    host:
+      # 必须带 scheme，APISIX 的 schema 校验要求 ^https?://
+      - "http://etcd:2379"
+    prefix: "/apisix"
+    timeout: 30
+    retry_interval: 5
+
+apisix:
+  # 与原网关监听端口保持一致，nginx upstream 不需要改
+  node_listen: 9000

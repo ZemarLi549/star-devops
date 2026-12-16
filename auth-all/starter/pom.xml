@@ -51,6 +51,11 @@
             <groupId>com.iflytek.itsc</groupId>
             <artifactId>common</artifactId>
         </dependency>
+        <!-- PostgreSQL 驱动：必须直接声明，否则 jar 插件的 Class-Path 里没有它 -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-test</artifactId>

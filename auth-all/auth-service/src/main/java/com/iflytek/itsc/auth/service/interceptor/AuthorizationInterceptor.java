@@ -59,6 +59,11 @@ public class AuthorizationInterceptor implements HandlerInterceptor {
         String token = request.getHeader(Constant.Token.TOKEN);
         String account = JWTUtil.getAccount(token);
         user.setAccount(account);
+        if (StringUtils.isBlank(account)) {
+            // 没有携带 token（或 token 解析不出账号），直接按未登录处理，
+            // 不再拿空账号去查库（Oracle 下绑定 null 参数会直接报错）
+            throw new AuthBizException(ErrorCodeEnum.USER_NOT_FOUND);
+        }
         String userId = JWTUtil.getUserId(token);
         // 添加null检查，避免空指针异常
         user.setUserId(userId != null ? Long.valueOf(userId) : null);

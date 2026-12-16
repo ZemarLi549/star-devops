@@ -2,6 +2,7 @@ package com.iflytek.itsc.auth.resource.manager.common.init;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.iflytek.itsc.auth.resource.manager.common.constants.Constant;
+import com.iflytek.itsc.auth.resource.manager.common.utils.DbDialectUtils;
 import com.iflytek.itsc.auth.resource.manager.common.utils.MD5Util;
 import com.iflytek.itsc.auth.resource.manager.common.utils.UserCacheDeleteUtil;
 import com.iflytek.itsc.auth.resource.manager.domain.entity.SysRoleEntity;
@@ -82,7 +83,8 @@ public class InitAdmin {
         }
 
         // 查询超管角色
-        SysRoleEntity roleEntity = sysRoleService.lambdaQuery().eq(SysRoleEntity::getIssuperadmin, true).last("limit 1").one();
+        SysRoleEntity roleEntity = DbDialectUtils.firstOrNull(sysRoleService,
+                sysRoleService.lambdaQuery().eq(SysRoleEntity::getIssuperadmin, true));
         if (roleEntity == null) {
             log.info("没有超管角色");
             return;
@@ -112,7 +114,10 @@ public class InitAdmin {
                 entity.setWorkSpaceId(Constant.DEFAULT_PARENT_ID);
                 userRoleEntities.add(entity);
             }
-            sysUserRoleService.saveBatch(userRoleEntities);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysUserRoleEntity entity : userRoleEntities) {
+                sysUserRoleService.save(entity);
+            }
             log.info("增加超管关系，userId：{}", JsonUtil.object2Json(todoInsertRelUserIds));
         }
 

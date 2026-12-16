@@ -58,16 +58,30 @@ inner:
     excludeUrls: /auth/workspace,/auth/guideState,/auth/userBaseInfo,/auth/updateUser,/auth/updatePassword,/auth/menu
 
 cache:
-  type: local
+  # 多实例部署必须用 redis —— 本地缓存（Caffeine）各实例不共享，
+  # 会出现「改了权限但别的实例还是旧权限」。
+  type: redis
 
 spring:
+  redis:
+    host: 192.168.32.128
+    port: 6379
+    password: zemarli_549
+    database: 0
+    timeout: 5000
+    lettuce:
+      pool:
+        max-active: 8
+        max-wait: -1
+        max-idle: 8
+        min-idle: 0
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     druid:
-      driver-class-name: com.mysql.jdbc.Driver
-      url: jdbc:mysql://192.168.32.128:3306/aiops_resource?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai
-      username: root
-      password: 123456
+      driver-class-name: org.postgresql.Driver
+      url: jdbc:postgresql://192.168.32.128:5432/aiops_resource?currentSchema=public&stringtype=unspecified
+      username: postgres
+      password: lzx666666
       initial-size: 5
       max-active: 20
       min-idle: 5
@@ -103,3 +117,10 @@ management:
   endpoint:
     health:
       enabled: true
+
+# MyBatis-Plus 配置。
+# jdbc-type-for-null: Oracle 不接受 setNull(i, Types.OTHER)（Invalid column type: 1111），
+# 必须显式指定为 NULL，否则任何带 null 条件的查询在 Oracle 上都会报错。
+mybatis-plus:
+  configuration:
+    jdbc-type-for-null: NULL

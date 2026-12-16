@@ -19,6 +19,7 @@ import com.iflytek.itsc.auth.resource.manager.domain.vo.SysUserPageParam;
 import com.iflytek.itsc.auth.resource.manager.service.base.*;
 import com.iflytek.itsc.auth.resource.manager.service.inner.InnerSysUserService;
 import com.iflytek.itsc.util.security.HMacUtil;
+import com.iflytek.itsc.util.security.PasswordUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,6 +53,8 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
     private SysWorkSpaceService sysWorkSpaceService;
     @Autowired
     private SysRoleService sysRoleService;
+    @Autowired
+    private SysUserDepartmentService sysUserDepartmentService;
 
     @Autowired
     UserCacheDeleteUtil userCacheDeleteUtil;
@@ -71,7 +74,9 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
         // 默认密码
         String defaultPwd = sysConfigService.getDefaultPwd();
         userEntity.setPasswd(HMacUtil.hMacMd5(MD5Util.getMD5(defaultPwd).toLowerCase()));
-        userEntity.setPasswdModifyTime(new Date());
+        // 截断到整秒：与 JWT 的 iat（秒级）保持同一精度，避免 MySQL 四舍五入
+        // 把变更时间推到下一秒，导致刚签发的 token 被判为「签发于变更之前」
+        userEntity.setPasswdModifyTime(PasswordUtils.truncateToSecond(new Date()));
         sysUserService.save(userEntity);
         userEntity = sysUserService.getByAccount(form.getAccount());
         // 保存工作空间关系
@@ -80,7 +85,10 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
             List<SysUserWorkSpaceEntity> userWorkSpaceEntityList = form.getWorkSpaceIdList().stream()
                     .map(s -> SysWorkSpaceUserBuilder.buildUserWorkSpaceEntity(finalUserEntity.getUserId(), s))
                     .collect(Collectors.toList());
-            sysUserWorkSpaceService.saveBatch(userWorkSpaceEntityList);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysUserWorkSpaceEntity entity : userWorkSpaceEntityList) {
+                sysUserWorkSpaceService.save(entity);
+            }
         }
     }
 
@@ -121,7 +129,10 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
             List<SysUserWorkSpaceEntity> collect = insertSpaceIds.stream()
                     .map(s -> SysWorkSpaceUserBuilder.buildUserWorkSpaceEntity(form.getUserId(), s))
                     .collect(Collectors.toList());
-            sysUserWorkSpaceService.saveBatch(collect);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysUserWorkSpaceEntity userWorkSpace : collect) {
+                sysUserWorkSpaceService.save(userWorkSpace);
+            }
         }
 
         // 查询关联用户，并推送auth变更
@@ -209,6 +220,8 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
         List<Long> userIds = Collections.singletonList(form.getUserId());
         // 删除用户角色关系
         sysUserRoleService.deleteByUserIds(userIds);
+        // 删除用户部门关系
+        sysUserDepartmentService.deleteByUserId(form.getUserId());
         // 删除空间关系
         sysUserWorkSpaceService.deleteByUserIds(userIds);
         // 删除用户
@@ -272,7 +285,7 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
         sysUserService.lambdaUpdate()
                 .set(SysUserEntity::getPasswd, HMacUtil.hMacMd5(MD5Util.getMD5(defaultPwd).toLowerCase()))
                 .set(SysUserEntity::getModifyTime, new Date())
-                .set(SysUserEntity::getPasswdModifyTime, new Date())
+                .set(SysUserEntity::getPasswdModifyTime, PasswordUtils.truncateToSecond(new Date()))
                 .eq(SysUserEntity::getUserId, form.getUserId())
                 .update();
 
@@ -411,7 +424,7 @@ public class InnerSysUserServiceImpl implements InnerSysUserService {
         String password = HMacUtil.hMacMd5(form.getPasswd());
         sysUserService.lambdaUpdate()
                 .set(SysUserEntity::getPasswd, password)
-                .set(SysUserEntity::getPasswdModifyTime, new Date())
+                .set(SysUserEntity::getPasswdModifyTime, PasswordUtils.truncateToSecond(new Date()))
                 .set(SysUserEntity::getModifyTime, new Date())
                 .eq(SysUserEntity::getUserId, form.getUserId())
                 .update();

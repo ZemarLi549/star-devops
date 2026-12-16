@@ -18,4 +18,4 @@
 
 ## 当前参考
 
-- `cpo-feishu-collector-plugin`
+- `cps-feishu-collector-plugin`

@@ -49,6 +49,8 @@ public class InnerSysRoleServiceImpl implements InnerSysRoleService {
     private SysConfigService sysConfigService;
     @Autowired
     private SysUserService sysUserService;
+    @Autowired
+    private SysDepartmentRoleService sysDepartmentRoleService;
 
     @Autowired
     private UserCacheDeleteUtil userCacheDeleteUtil;
@@ -82,7 +84,10 @@ public class InnerSysRoleServiceImpl implements InnerSysRoleService {
         }
         // 保存角色菜单
         if (CollectionUtil.isNotEmpty(roleMenuEntityList)) {
-            sysRoleMenuService.saveBatch(roleMenuEntityList);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysRoleMenuEntity entity : roleMenuEntityList) {
+                sysRoleMenuService.save(entity);
+            }
         }
     }
 
@@ -116,7 +121,10 @@ public class InnerSysRoleServiceImpl implements InnerSysRoleService {
         // 保存角色菜单
         sysRoleMenuService.deleteByRoleId(roleEntity.getRoleId());
         if (CollectionUtil.isNotEmpty(roleMenuEntityList)) {
-            sysRoleMenuService.saveBatch(roleMenuEntityList);
+            // 逐条插入：Oracle JDBC 不支持带 RETURNING（主键自增）的语句做 addBatch
+            for (SysRoleMenuEntity entity : roleMenuEntityList) {
+                sysRoleMenuService.save(entity);
+            }
         }
         //删除和这个角色绑定的用户缓存信息
         List<String> accounts = sysUserService.listAccountsByRoleId(roleEntity.getRoleId());
@@ -176,6 +184,8 @@ public class InnerSysRoleServiceImpl implements InnerSysRoleService {
         }
         // 删除角色菜单关系
         sysRoleMenuService.deleteByRoleId(form.getRoleId());
+        // 删除部门与该角色的绑定关系
+        sysDepartmentRoleService.deleteByRoleId(form.getRoleId());
         // 删除角色
         sysRoleService.removeById(form.getRoleId());
     }

@@ -1,0 +1,75 @@
+# =====================================================================
+# APISIX 网关（生产形态）
+#
+#   etcd    —— APISIX 的配置存储
+#   apisix  —— 网关本体，监听 9000（业务流量）/ 9180（Admin API）
+#
+# 启动：bash scripts_dir/start-cpo-api-gateway.sh
+# 停止：bash scripts_dir/stop-cpo-api-gateway.sh
+#
+# 注意：路由不是通过 apisix.yaml 下发的，而是由
+#       scripts_dir/start-cpo-api-gateway.sh 调用 apisix/bootstrap-routes.sh
+#       把 routes/*.json 推送到 Admin API（声明式配置的单一事实来源仍是仓库里的 json）。
+# =====================================================================
+
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.17
+    container_name: cpo-apisix-etcd
+    restart: unless-stopped
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+      # 注意：listen/advertise 两个参数只能用命令行形式给了（见下方 command）。
+      # etcd 3.5 遇到「同名环境变量 + 同名命令行参数」会直接 fatal：
+      #   conflicting environment variable is shadowed by corresponding command-line flag
+      ETCD_DATA_DIR: /etcd-data
+      ETCDCTL_API: "3"
+    command:
+      - etcd
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+      # 注意：不能再加 --data-dir，etcd 3.5 遇到 ETCD_DATA_DIR 与同名命令行参数
+      # 同时存在会直接 fatal（conflicting environment variable is shadowed）
+    volumes:
+      - etcd-data:/etcd-data
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  apisix:
+    image: apache/apisix:3.11.0-debian
+    container_name: cpo-api-gateway
+    restart: unless-stopped
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "9000:9000"             # 业务流量（nginx upstream 指向这里）
+      - "127.0.0.1:9180:9180"   # Admin API：只绑本机，勿暴露到公网
+    environment:
+      # Admin API 的 key，apisix.yaml 与 bootstrap-routes.sh 共用同一个
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:-edd1c9f034335f136f87ad84b625c8f1}
+    volumes:
+      - ./apisix.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ./routes:/etc/apisix/routes:ro
+      - apisix-logs:/var/log/nginx
+    extra_hosts:
+      # 上游服务跑在宿主机上（auth-all:9004 / 人效:9060 / AstrBot:6185 / CMDB:9070）
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # 镜像里既没有 curl/wget，`nginx -t` 也会因为容器用户（apisix）无权写
+      # /usr/local/openresty/nginx 下的临时目录而失败。
+      # 所以直接看内核的监听表：9000 = 0x2328，状态 0A = LISTEN
+      test: ["CMD-SHELL", "grep -qi ':2328' /proc/net/tcp"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  etcd-data:
+  apisix-logs:

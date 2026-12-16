@@ -6,8 +6,8 @@
 
 本文用于规范 `鑫图平台` 当前微前端生产部署方式，覆盖：
 
-- `cpo-basic-app-front`
-- `cpo-ai-productivity-front`
+- `cps-basic-app-front`
+- `cps-ai-productivity-front`
 - `Nginx` 静态托管与反向代理
 - `auth-all` 微应用 `meta` 地址联动
 
@@ -18,13 +18,13 @@
 
 ## 2. 当前前端边界
 
-### 2.1 cpo-basic-app-front
+### 2.1 cps-basic-app-front
 
 - 门户基座
 - 统一登录、菜单、工作空间
 - 生产态从 `auth-all` 的 `/auth/meta` 读取微应用地址
 
-### 2.2 cpo-ai-productivity-front
+### 2.2 cps-ai-productivity-front
 
 - 独立微前端
 - 生产构建时 `base=/ai-productivity/`
@@ -42,9 +42,9 @@ base: command === "serve" ? "/" : "/ai-productivity/"
 
 ```text
 /data/apps/star-devops/
-├─ cpo-basic-app-front/
+├─ cps-basic-app-front/
 │  └─ dist/
-├─ cpo-ai-productivity-front/
+├─ cps-ai-productivity-front/
 │  └─ dist/
 └─ nginx/
    ├─ conf/
@@ -53,10 +53,10 @@ base: command === "serve" ? "/" : "/ai-productivity/"
 
 ## 4. 构建产物
 
-### 4.1 构建 cpo-basic-app-front
+### 4.1 构建 cps-basic-app-front
 
 ```bash
-cd /home/kali/ai_study/star-devops/cpo-basic-app-front
+cd /home/kali/ai_study/star-devops/cps-basic-app-front
 PATH=/home/kali/.hermes/node/bin:$PATH npm ci
 PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 ```
@@ -64,13 +64,13 @@ PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 产物：
 
 ```text
-cpo-basic-app-front/dist/
+cps-basic-app-front/dist/
 ```
 
-### 4.2 构建 cpo-ai-productivity-front
+### 4.2 构建 cps-ai-productivity-front
 
 ```bash
-cd /home/kali/ai_study/star-devops/cpo-ai-productivity-front
+cd /home/kali/ai_study/star-devops/cps-ai-productivity-front
 PATH=/home/kali/.hermes/node/bin:$PATH npm ci
 PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 ```
@@ -78,20 +78,20 @@ PATH=/home/kali/.hermes/node/bin:$PATH npm run build
 产物：
 
 ```text
-cpo-ai-productivity-front/dist/
+cps-ai-productivity-front/dist/
 ```
 
 ### 4.3 发布到生产目录
 
 ```bash
-mkdir -p /data/apps/star-devops/cpo-basic-app-front/dist
-mkdir -p /data/apps/star-devops/cpo-ai-productivity-front/dist
+mkdir -p /data/apps/star-devops/cps-basic-app-front/dist
+mkdir -p /data/apps/star-devops/cps-ai-productivity-front/dist
 
-rsync -av --delete /home/kali/ai_study/star-devops/cpo-basic-app-front/dist/ \
-  /data/apps/star-devops/cpo-basic-app-front/dist/
+rsync -av --delete /home/kali/ai_study/star-devops/cps-basic-app-front/dist/ \
+  /data/apps/star-devops/cps-basic-app-front/dist/
 
-rsync -av --delete /home/kali/ai_study/star-devops/cpo-ai-productivity-front/dist/ \
-  /data/apps/star-devops/cpo-ai-productivity-front/dist/
+rsync -av --delete /home/kali/ai_study/star-devops/cps-ai-productivity-front/dist/ \
+  /data/apps/star-devops/cps-ai-productivity-front/dist/
 ```
 
 ## 5. Nginx 职责
@@ -101,8 +101,8 @@ rsync -av --delete /home/kali/ai_study/star-devops/cpo-ai-productivity-front/dis
 - 门户首页静态资源托管
 - AI 人效微前端静态资源托管
 - `/auth/` 反向代理到 `auth-all`
-- `/productivity-api/` 反向代理到 `cpo-ai-productivity-service`
-- 可选 `/api/` 反向代理到 `cpo-api-gateway`
+- `/productivity-api/` 反向代理到 `cps-ai-productivity-service`
+- 可选 `/api/` 反向代理到 `cps-api-gateway`
 - `gzip`、缓存、TLS、访问控制
 
 ## 6. 标准 Nginx 配置
@@ -125,7 +125,7 @@ server {
     listen 80;
     server_name portal.example.com;
 
-    root /data/apps/star-devops/cpo-basic-app-front/dist;
+    root /data/apps/star-devops/cps-basic-app-front/dist;
     index index.html;
 
     gzip on;
@@ -138,7 +138,7 @@ server {
     }
 
     location /ai-productivity/ {
-        alias /data/apps/star-devops/cpo-ai-productivity-front/dist/;
+        alias /data/apps/star-devops/cps-ai-productivity-front/dist/;
         index index.html;
         try_files $uri $uri/ /ai-productivity/index.html;
     }
@@ -168,7 +168,7 @@ server {
 
 ## 7. 如果启用 KrakenD
 
-如果前端不直接代理到后端，而是统一代理到 `cpo-api-gateway`，可改成：
+如果前端不直接代理到后端，而是统一代理到 `cps-api-gateway`，可改成：
 
 ```nginx
 location /productivity-api/ {
@@ -186,7 +186,7 @@ location /api/astrbot/ {
 
 ### 8.1 为什么要联动
 
-`cpo-basic-app-front` 生产态并不是写死微应用地址，而是通过 `auth-all` 的 `/auth/meta` 获取：
+`cps-basic-app-front` 生产态并不是写死微应用地址，而是通过 `auth-all` 的 `/auth/meta` 获取：
 
 ```json
 {
@@ -288,7 +288,7 @@ listen 443 ssl http2;
 
 优先检查：
 
-- `cpo-ai-productivity-front` 是否按生产模式构建
+- `cps-ai-productivity-front` 是否按生产模式构建
 - 产物是否部署在 `/ai-productivity/`
 - `try_files` 是否回退到 `/ai-productivity/index.html`
 

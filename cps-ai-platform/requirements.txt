@@ -1,0 +1,13 @@
+# cps-ai-platform 依赖
+tornado==6.6.2
+PyYAML==6.0.4
+PyMySQL==1.2.4
+aiomysql==0.3.2
+SQLAlchemy==2.1.10
+greenlet==3.5.6
+agentscope==2.0.13
+mcp==2.3.0
+uvicorn==0.56.0
+httpx==0.29.0
+redis==5.2.1
+reme-ai[core]

@@ -1,0 +1,140 @@
+# =====================================================================
+# auth-all —— Oracle 数据源配置（备用 / 回滚用）
+#
+# 2026-12-14 起整套统一到 MySQL（application.yaml），本文件保留随时切回 Oracle。
+# 切回方式：把本文件的 datasource 段覆盖到 application.yaml，
+# 并先执行 doc/sql/oracle.aiops_resource.init.sql 建表。
+#
+# 注意事项：
+#   - MyBatis-Plus 的分页插件会根据数据源 URL 自动识别方言，
+#     jdbc:mysql:... 走 LIMIT，jdbc:oracle:... 走 ROWNUM 分页；
+#   - Oracle 不接受 setNull(i, Types.OTHER)（Invalid column type: 1111），
+#     下面 mybatis-plus.configuration.jdbc-type-for-null: NULL 必须保留。
+# =====================================================================
+
+# Tomcat
+server:
+  tomcat:
+    uri-encoding: UTF-8
+    max-threads: 1000
+    min-spare-threads: 30
+    max-connections: 100000
+    connection-timeout: 180000
+  port: 9004
+  connection-timeout: 180000ms
+  servlet:
+    context-path: /auth
+
+nginx:
+  url: http://172.30.94.78:80
+
+captcha:
+  prefix: captcha
+  expire:
+    default: 10000
+    WORD_IMAGE_CLICK: 20000
+  init-default-resource: false
+  cache:
+    enabled: true
+    cacheSize: 20
+    wait-time: 5000
+    period: 2000
+    secondary:
+      enabled: false
+      expire: 120000
+      keyPrefix: "captcha:secondary"
+
+token:
+  expire:
+    access-token-expire: 60
+    refresh-token-expire: 120
+user:
+    expire: 30
+
+authentication:
+  type: inner
+  # LOCAL：仅本地账号；LDAP：仅 LDAP；MIXED：登录页允许用户选择
+  login-mode: LOCAL
+  ldap:
+    url: ""
+    base-dn: ""
+    bind-dn: ""
+    bind-password: ""
+    user-search-base: ""
+    user-search-filter: "(sAMAccountName={0})"
+    connect-timeout-ms: 5000
+    read-timeout-ms: 5000
+
+inner:
+  auth:
+    excludeUrls: /login,/loginMode,/captcha,/logout,/refreshToken,/loginInfo,/authChange,/authentication/authorization/applications,/authentication/authorization/dataGroups,/authentication/authorization/dataGroupName,/permission/**,/metaAndMenu/**,/initCipherData
+  apiPermission:
+    excludeUrls: /auth/workspace,/auth/guideState,/auth/userBaseInfo,/auth/updateUser,/auth/updatePassword,/auth/menu
+
+cache:
+ type: redis
+
+spring:
+  redis:
+    host: 172.30.94.79
+    port: 6379
+    password: DiIegiS2qGCVe7Cw
+    database: 0
+    timeout: 5000
+    lettuce:
+      pool:
+        max-active: 8
+        max-wait: -1
+        max-idle: 8
+        min-idle: 4
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    druid:
+      driver-class-name: oracle.jdbc.OracleDriver
+      url: jdbc:oracle:thin:@//172.30.94.79:1521/AIOPS_RESOURCE
+      username: auth
+      password: auth
+      # Oracle 的连接校验语句
+      validation-query: SELECT 1 FROM DUAL
+      initial-size: 10
+      max-active: 100
+      min-idle: 10
+      max-wait: 60000
+      pool-prepared-statements: true
+      max-pool-prepared-statement-per-connection-size: 20
+      time-between-eviction-runs-millis: 60000
+      min-evictable-idle-time-millis: 300000
+      test-while-idle: true
+      test-on-borrow: false
+      test-on-return: false
+      stat-view-servlet:
+        enabled: true
+        url-pattern: /druid/*
+      filter:
+        stat:
+          log-slow-sql: true
+          slow-sql-millis: 1000
+          merge-sql: false
+        wall:
+          config:
+            multi-statement-allow: true
+
+init-admin-account: admin
+deploy_mode: all
+
+security:
+  select: default
+
+management:
+  endpoints:
+    enabled-by-default: false
+  endpoint:
+    health:
+      enabled: true
+
+# MyBatis-Plus 配置。
+# jdbc-type-for-null: Oracle 不接受 setNull(i, Types.OTHER)（Invalid column type: 1111），
+# 必须显式指定为 NULL，否则任何带 null 条件的查询在 Oracle 上都会报错。
+mybatis-plus:
+  configuration:
+    jdbc-type-for-null: NULL

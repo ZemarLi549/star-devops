@@ -1,11 +1,17 @@
 #!/usr/bin/env bash
+# ===========================================================
+# 本地开发用的 KrakenD 二进制版网关。
+#
+# 生产网关已切换为 Apache APISIX（见 cps-api-gateway/apisix/ 与
+# scripts_dir/start-cpo-api-gateway.sh），本脚本仅供本地开发环境使用。
+# ===========================================================
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-PID_FILE="$ROOT_DIR/cpo-api-gateway/.local/run/cpo-api-gateway.pid"
+PID_FILE="$ROOT_DIR/cps-api-gateway/.local/run/cps-api-gateway.pid"
 
 if [[ ! -f "$PID_FILE" ]]; then
-  echo "cpo-api-gateway binary pid file not found"
+  echo "cps-api-gateway binary pid file not found"
   exit 0
 fi
 
@@ -22,4 +28,4 @@ if kill -0 "$PID" 2>/dev/null; then
 fi
 
 rm -f "$PID_FILE"
-echo "cpo-api-gateway binary stopped"
+echo "cps-api-gateway binary stopped"

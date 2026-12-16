@@ -8,6 +8,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.github.yulichang.toolkit.JoinWrappers;
 import com.iflytek.itsc.auth.resource.manager.common.constants.Constant;
 import com.iflytek.itsc.auth.resource.manager.common.exception.AuthBizException;
+import com.iflytek.itsc.auth.resource.manager.common.utils.DbDialectUtils;
 import com.iflytek.itsc.auth.resource.manager.common.utils.DozerBeanUtil;
 import com.iflytek.itsc.auth.resource.manager.common.utils.MD5Util;
 import com.iflytek.itsc.auth.resource.manager.common.utils.UserCacheDeleteUtil;
@@ -112,16 +113,18 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
         // 基础信息
         user.setBaseInfo(this.buildBaseInfo(userEntity));
         user.setRelateWorkSpaceIdSet(sysUserService.listRelatedWorkSpaceIds(userEntity.getUserId()));
-        //查询用户所拥有的全部角色
-        List<SysUserRoleEntity> sysUserRoleEntities = sysUserRoleService.listByUserId(userEntity.getUserId());
-        if (CollectionUtils.isEmpty(sysUserRoleEntities)) {
+        //查询用户所拥有的全部角色（直接绑定的角色 + 通过部门继承的角色），按工作空间分组
+        Map<Long, List<Long>> workspaceToRoleIds = sysUserRoleService.listEffectiveRoleIdsBySpace(userEntity.getUserId());
+        if (workspaceToRoleIds.isEmpty()) {
             return user;
         }
-        Map<Long, Long> workspaceToRoleMap = sysUserRoleEntities.stream().collect(Collectors.toMap(SysUserRoleEntity::getWorkSpaceId, SysUserRoleEntity::getRoleId));
         Map<Long, List<ResourceUserApi>> map = new HashMap<>();
         for (Long workspaceId : user.getRelateWorkSpaceIdSet()) {
-            Long roleId = workspaceToRoleMap.get(workspaceId);
-            List<SysMenuResourceEntity> sysMenuResourceEntities = sysMenuResourceService.listByRoleId(roleId);
+            List<Long> roleIds = workspaceToRoleIds.get(workspaceId);
+            if (CollectionUtils.isEmpty(roleIds)) {
+                continue;
+            }
+            List<SysMenuResourceEntity> sysMenuResourceEntities = sysMenuResourceService.listByRoleIds(roleIds);
             if (CollectionUtils.isEmpty(sysMenuResourceEntities)) {
                 continue;
             }
@@ -149,10 +152,10 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
             // 查询全部菜单和按钮
             menuEntities = sysMenuService.listValid();
         } else {
-            // 用户当前空间下的角色
-            Long roleId = sysUserRoleService.getRoleIdByUserIdAndWorkspaceId(userId, workspaceId);
+            // 用户当前空间下的角色（直接绑定 + 部门继承）
+            List<Long> roleIds = sysUserRoleService.listEffectiveRoleIdsBySpace(userId, workspaceId);
             // 获取当前角色对应的菜单和按钮
-            menuEntities = sysMenuService.listValidByRoleId(roleId);
+            menuEntities = sysMenuService.listValidByRoleIds(roleIds);
         }
         // 查询菜单的服务模块，做菜单树第一级
         List<SysConfigEntity> moduleList = sysConfigService.listSysConfigEntityByPropertyType(Constant.MODULE_TYPE);
@@ -443,12 +446,11 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
         // 保存业务组
         SysDataGroupEntity entity = SysDataGroupBuilder.buildPermissionElementInsertEntity(form);
         // 获取同级最后序号
-        SysDataGroupEntity dataGroupEntity = sysDataGroupService.lambdaQuery()
-                .eq(SysDataGroupEntity::getWorkSpaceId, entity.getWorkSpaceId())
-                .eq(SysDataGroupEntity::getParentId, entity.getParentId())
-                .orderByDesc(SysDataGroupEntity::getSortNum)
-                .last("limit 1")
-                .one();
+        SysDataGroupEntity dataGroupEntity = DbDialectUtils.firstOrNull(sysDataGroupService,
+                sysDataGroupService.lambdaQuery()
+                        .eq(SysDataGroupEntity::getWorkSpaceId, entity.getWorkSpaceId())
+                        .eq(SysDataGroupEntity::getParentId, entity.getParentId())
+                        .orderByDesc(SysDataGroupEntity::getSortNum));
         int sortNum = dataGroupEntity != null ? dataGroupEntity.getSortNum() : 0;
         entity.setSortNum(sortNum + 1);
         sysDataGroupService.save(entity);
