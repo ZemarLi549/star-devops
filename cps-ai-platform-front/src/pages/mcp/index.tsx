@@ -510,7 +510,7 @@ export function MCPHubPage() {
 
 	return (
 		<div className="flex size-full p-2 gap-2">
-			<Sidebar collapsible="none" className="rounded-[22px]">
+			<Sidebar collapsible="none" className="rounded-[22px] border border-border">
 				<SidebarHeader className="flex flex-col p-[20px_18px_14px] gap-y-1">
 					<div className="text-xl font-medium tracking-[-0.02em] text-foreground">
 						{t('common.mcp-hub')}
@@ -555,37 +555,29 @@ export function MCPHubPage() {
 									<Spinner />
 								</div>
 							) : hubsError ? (
-								// Distinct from the empty state on purpose: a
-								// failed request otherwise reads as "no hubs
-								// configured", pointing at the wrong problem.
-								<Empty className="border-none py-4 min-h-40">
-									<EmptyHeader>
-										<EmptyMedia variant="icon">
-											<TriangleAlert />
-										</EmptyMedia>
-										<EmptyTitle>{t('mcp.loadFailedTitle')}</EmptyTitle>
-										<EmptyDescription>
-											{t('mcp.loadFailedDescription')}
-										</EmptyDescription>
-									</EmptyHeader>
-									<EmptyContent>
-										<Button variant="outline" size="sm" onClick={refetch}>
-											{t('mcp.retry')}
-										</Button>
-									</EmptyContent>
-								</Empty>
+								// 侧栏很窄，这里不用大号 Empty 卡片（会把整列撑得很高、
+								// 文字还挤成两三行），改成紧凑的一小段说明。
+								// 错误态和空态要区分开：请求失败不是「没配 hub」。
+								<div className="px-2 py-3 text-[11px] leading-relaxed text-text-tertiary">
+									<p className="font-medium text-muted-foreground">
+										{t('mcp.loadFailedTitle')}
+									</p>
+									<p className="mt-1">{t('mcp.loadFailedDescription')}</p>
+									<button
+										type="button"
+										className="mt-2 text-primary underline-offset-2 hover:underline"
+										onClick={refetch}
+									>
+										{t('mcp.retry')}
+									</button>
+								</div>
 							) : hubs.length === 0 ? (
-								<Empty className="border-none py-4 min-h-40">
-									<EmptyHeader>
-										<EmptyMedia variant="icon">
-											<Blocks />
-										</EmptyMedia>
-										<EmptyTitle>{t('mcp.noHubsTitle')}</EmptyTitle>
-										<EmptyDescription>
-											{t('mcp.noHubsDescription')}
-										</EmptyDescription>
-									</EmptyHeader>
-								</Empty>
+								<div className="px-2 py-3 text-[11px] leading-relaxed text-text-tertiary">
+									<p className="font-medium text-muted-foreground">
+										{t('mcp.noHubsTitle')}
+									</p>
+									<p className="mt-1">{t('mcp.noHubsDescription')}</p>
+								</div>
 							) : (
 								<SidebarMenu>
 									{hubs.map((hub) => (
@@ -620,7 +612,7 @@ export function MCPHubPage() {
 				</SidebarContent>
 			</Sidebar>
 
-			<main className="flex-1 min-w-0 min-h-0 overflow-hidden rounded-[22px] bg-card shadow-panel">
+			<main className="flex-1 min-w-0 min-h-0 overflow-hidden rounded-[22px] border border-border bg-card shadow-panel">
 				{hubId ? (
 					// Remount on hub change so the panel's query box resets.
 					<HubPanel

@@ -95,6 +95,34 @@ async def extra_agent_tools(user_id, agent_id, session_id):
         return []
 
 
+def _channel_types(app_config):
+    """按配置挑出要注册的频道类型（AgentScope 内置：飞书 / 钉钉 / Discord）。"""
+    cfg = (app_config.get("channels") or {})
+    if cfg.get("enabled") is False:
+        return None
+    wanted = cfg.get("types") or ["feishu", "dingtalk", "discord"]
+    available = {}
+    try:
+        from agentscope.app.channel import (
+            DingTalkChannel,
+            DiscordChannel,
+            FeishuChannel,
+        )
+
+        available = {
+            "feishu": FeishuChannel,
+            "dingtalk": DingTalkChannel,
+            "discord": DiscordChannel,
+        }
+    except Exception as e:
+        print("频道类型不可用（不影响其它功能）: %s" % e)
+        return None
+    out = [available[k] for k in wanted if k in available]
+    if out:
+        print("已注册频道类型：%s" % ", ".join(sorted(wanted)))
+    return out or None
+
+
 def build_app(app_config):
     """构造 AgentScope FastAPI 应用。"""
     ai_ds = app_config.get("ai-datasource") or {}
@@ -125,12 +153,45 @@ def build_app(app_config):
         skill_paths=skill_paths,
     )
 
+    # 知识库管理器：每个知识库对应 ES 里的一个 dense_vector 索引。
+    # 不配的话 AgentScope app 的 /knowledge_bases 一律 503（前端只能显示"暂不可用"）。
+    knowledge_base_manager = None
+    es_cfg = app_config.get("elasticsearch") or {}
+    if es_cfg.get("enabled"):
+        try:
+            from agentscope.rag import ElasticsearchStore
+            from agentscope.app.rag.knowledge_base_manager import (
+                CollectionPerKbManager,
+            )
+
+            hosts = es_cfg.get("base-url") or es_cfg.get("url") or "http://127.0.0.1:9200"
+            client_kwargs = {}
+            user, pwd = es_cfg.get("username"), es_cfg.get("password")
+            if user and pwd:
+                client_kwargs["basic_auth"] = (user, pwd)
+            vector_store = ElasticsearchStore(hosts=hosts, client_kwargs=client_kwargs)
+            knowledge_base_manager = CollectionPerKbManager(
+                storage=storage,
+                vector_store=vector_store,
+            )
+            print("知识库已启用（向量库：%s）" % hosts)
+        except Exception as e:
+            print("知识库启用失败（不影响主服务）: %s" % e)
+
+    # 频道类型（飞书 / 钉钉 / Discord）：
+    # create_app 的 channels 默认是 None —— **一个频道类型都不注册**，
+    # 于是 /channels/types 返回 []，前端「添加频道」那块就没有可点的卡片，
+    # 看起来像"按钮坏了"。这里按配置把内置频道类型注册上。
+    channels = _channel_types(app_config)
+
     app = create_app(
         storage=storage,
         message_bus=_message_bus(app_config),
         workspace_manager=workspace_manager,
         extra_agent_tools=extra_agent_tools,
         allowed_stdio_commands=ALLOWED_STDIO_COMMANDS,
+        knowledge_base_manager=knowledge_base_manager,
+        channels=channels,
         title="AI 能力平台",
     )
 

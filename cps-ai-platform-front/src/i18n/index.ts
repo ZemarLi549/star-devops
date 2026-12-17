@@ -12,13 +12,18 @@ i18n.use(LanguageDetector)
 			en: { translation: enTranslations },
 			zh: { translation: zhTranslations },
 		},
-		fallbackLng: 'en',
+		// 平台默认中文（门户也是中文的，子应用跟着走）。
+		// 只认 localStorage 里显式选过的语言（语言开关会写进去），
+		// 不跟着浏览器的 Accept-Language 走，避免英文系统上变成英文界面。
+		fallbackLng: 'zh',
+		supportedLngs: ['zh', 'en'],
 		interpolation: {
 			escapeValue: false,
 		},
 		detection: {
-			order: ['localStorage', 'navigator'],
+			order: ['localStorage'],
 			caches: ['localStorage'],
+			lookupLocalStorage: 'ai_platform_lang',
 		},
 	});
 

@@ -96,7 +96,7 @@ export function AgentDialog({ onCreated, children }: Props) {
 						{t('dialog-agent-create.description')}
 					</DialogDescription>
 				</DialogHeader>
-				<div className="no-scrollbar -mx-4 max-h-[75vh] overflow-y-auto px-4">
+				<div className="no-scrollbar -mx-4 min-h-0 flex-1 overflow-y-auto px-4">
 					{schema && values ? (
 						<AgentFormFields schema={schema} values={values} onChange={handleChange} />
 					) : (

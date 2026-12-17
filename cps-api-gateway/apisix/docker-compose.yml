@@ -53,10 +53,19 @@ services:
       - "127.0.0.1:9180:9180"   # Admin API：只绑本机，勿暴露到公网
     environment:
       # Admin API 的 key，apisix.yaml 与 bootstrap-routes.sh 共用同一个
-      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:-edd1c9f034335f136f87ad84b625c8f1}
+      APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?请在 cps-api-gateway/apisix/.env 里设置 APISIX_ADMIN_KEY}
+      # JWT 签名密钥：与 auth-all 同一把，网关才能本地验签。
+      # 值来自本目录的 .env（唯一的密钥事实源，start-auth-all.sh 也读它），
+      # 生产用环境变量覆盖即可。必须 >= 64 字节（HS512 要求）。
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:?请在 cps-api-gateway/apisix/.env 里设置 AUTH_JWT_SECRET}
     volumes:
       - ./apisix.yaml:/usr/local/apisix/conf/config.yaml:ro
       - ./routes:/etc/apisix/routes:ro
+      # 自定义 Lua 插件（统一认证）。
+      # 注意：Admin API 是按 require("apisix.plugins.<name>") 去找插件的，
+      # 所以文件必须**直接**放在 /usr/local/apisix/apisix/plugins/ 下，
+      # 放 plugins/custom/ 里 Admin API 会报 "unknown plugin"。
+      - ./plugins/cmdb-auth.lua:/usr/local/apisix/apisix/plugins/cmdb-auth.lua:ro
       - apisix-logs:/var/log/nginx
     extra_hosts:
       # 上游服务跑在宿主机上（auth-all:9004 / 人效:9060 / AstrBot:6185 / CMDB:9070）
@@ -70,6 +79,22 @@ services:
       timeout: 5s
       retries: 5
 
+  # APISIX Dashboard：可视化查看/调试路由（它直连 etcd，和 APISIX 同一份数据）
+  # 宿主机端口 9090（APISIX 本体已占 9000）
+  dashboard:
+    image: apache/apisix-dashboard:latest
+    container_name: cpo-apisix-dashboard
+    restart: unless-stopped
+    depends_on:
+      etcd:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:9090:9000"
+    volumes:
+      - ./dashboard/conf.yaml:/usr/local/apisix-dashboard/conf/conf.yaml:ro
+      - apisix-dashboard-logs:/usr/local/apisix-dashboard/logs
+
 volumes:
   etcd-data:
   apisix-logs:
+  apisix-dashboard-logs:

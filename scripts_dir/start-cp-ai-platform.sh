@@ -4,7 +4,10 @@
 # 底座（对话/装配/会话）与治理（Skill/MCP/插件/授权/飞书）合并在这一个服务里。
 set -euo pipefail
 
+# setsid：让服务脱离当前进程组 —— 终端/会话被回收时不会被一起杀掉
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT_DIR/scripts_dir/resolve-python.sh"
 SERVICE_DIR="$ROOT_DIR/cps-ai-platform"
 RUN_DIR="$SERVICE_DIR/.run"
 LOG_FILE="$SERVICE_DIR/logs/ai-platform.out"
@@ -32,7 +35,12 @@ export AI_MEMORY_DIR="${AI_MEMORY_DIR:-$AI_WORKSPACE/memory}"
 # LLM 密钥从环境变量透传（不落配置文件）
 export AI_API_KEY="${AI_API_KEY:-${ANTHROPIC_AUTH_TOKEN:-}}"
 
-nohup "${PYTHON_BIN:-python3}" -u run.py >"$LOG_FILE" 2>&1 &
+# 解释器解析：$PYTHON_BIN > 服务 .venv > 共享 as-venv > python3
+# （系统 python3 里没有 psycopg2 / agentscope，会让 PG 连接和 AgentScope app 起不来）
+PYTHON_BIN_RESOLVED="$(resolve_python_bin "$SERVICE_DIR")"
+echo "    python: $PYTHON_BIN_RESOLVED"
+
+setsid nohup "$PYTHON_BIN_RESOLVED" -u run.py >"$LOG_FILE" 2>&1 &
 echo $! >"$PID_FILE"
 
 for _ in $(seq 1 30); do

@@ -14,6 +14,112 @@
 # 由 bootstrap-routes.sh 通过 Admin API 推到 etcd。
 # =====================================================================
 
+# ---------------------------------------------------------------------
+# 顶层 plugins = **白名单**（不是「要追加的插件」）
+#
+# APISIX 3.11 启动时按这个数组挨个 require 插件（apisix/plugin.lua 的
+# load()），数组里没有的插件**不会被加载**。而镜像内置的默认列表在
+# apisix/cli/config.lua 里，配置文件一旦写了 plugins 就会**整段覆盖**
+# 默认值（cli/file.lua 的 merge_conf：数组直接 base[key] = val）。
+#
+# 所以想用自研的 cmdb-auth，就必须把默认列表**整个抄下来**再加一行，
+# 否则 limit-count / proxy-rewrite / cors 等全都会被卸掉，
+# 下发路由时报 "unknown plugin [limit-count]"。
+#
+# 升级 APISIX 镜像后，用下面这条命令重新生成这一段：
+#   docker exec cpo-api-gateway \
+#     awk '/^  plugins = \{/,/^  \},/' /usr/local/apisix/apisix/cli/config.lua
+# ---------------------------------------------------------------------
+plugins:
+  - real-ip
+  - ai
+  - client-control
+  - proxy-control
+  - request-id
+  - zipkin
+  - ext-plugin-pre-req
+  - fault-injection
+  - mocking
+  - serverless-pre-function
+  - cors
+  - ip-restriction
+  - ua-restriction
+  - referer-restriction
+  - csrf
+  - uri-blocker
+  - request-validation
+  - chaitin-waf
+  - multi-auth
+  - openid-connect
+  - cas-auth
+  - authz-casbin
+  - authz-casdoor
+  - wolf-rbac
+  - ldap-auth
+  - hmac-auth
+  - basic-auth
+  - jwt-auth
+  - jwe-decrypt
+  - key-auth
+  - consumer-restriction
+  - attach-consumer-label
+  - forward-auth
+  - opa
+  - authz-keycloak
+  - proxy-cache
+  - body-transformer
+  - ai-prompt-template
+  - ai-prompt-decorator
+  - proxy-mirror
+  - proxy-rewrite
+  - workflow
+  - api-breaker
+  - ai-proxy
+  - limit-conn
+  - limit-count
+  - limit-req
+  - gzip
+  - server-info
+  - traffic-split
+  - redirect
+  - response-rewrite
+  - degraphql
+  - kafka-proxy
+  - grpc-transcode
+  - grpc-web
+  - http-dubbo
+  - public-api
+  - prometheus
+  - datadog
+  - loki-logger
+  - elasticsearch-logger
+  - echo
+  - loggly
+  - http-logger
+  - splunk-hec-logging
+  - skywalking-logger
+  - google-cloud-logging
+  - sls-logger
+  - tcp-logger
+  - kafka-logger
+  - rocketmq-logger
+  - syslog
+  - udp-logger
+  - file-logger
+  - clickhouse-logger
+  - tencent-cloud-cls
+  - inspect
+  - example-plugin
+  - aws-lambda
+  - azure-functions
+  - openwhisk
+  - openfunction
+  - serverless-post-function
+  - ext-plugin-post-req
+  - ext-plugin-post-resp
+  # ↓↓↓ 自研：统一鉴权（本地验签 + 查登出黑名单 + 注入用户身份头）↓↓↓
+  - cmdb-auth
+
 deployment:
   role: traditional
   role_traditional:
@@ -51,3 +157,45 @@ deployment:
 apisix:
   # 与原网关监听端口保持一致，nginx upstream 不需要改
   node_listen: 9000
+  # 自定义 Lua 搜索路径：
+  #   - /usr/local/openresty/lualib/?.lua  → resty.redis（查登出黑名单要用）
+  #     镜像默认 lua_package_path 只有 $prefix/deps/share/lua/5.1，找不到它
+  #   - resty.jwt 在 $prefix/deps/share/lua/5.1/resty/jwt.lua，默认路径已覆盖
+  extra_lua_path: "/usr/local/openresty/lualib/?.lua;;"
+
+# =====================================================================
+# Nacos 服务发现（上游节点不再写死）
+#
+# APISIX 3.11 **自带** nacos discovery（apisix/discovery/nacos，
+# 走 Nacos v1 OpenAPI 拉实例列表），不需要自编译带 nacos-nginx-module 的 nginx。
+#
+# 路由里这样写（nodes 与 service_name+discovery_type 二选一）：
+#   "upstream": {
+#     "discovery_type": "nacos",
+#     "service_name": "cps-cmdb-service",
+#     "discovery_args": { "namespace_id": "st-observable", "group_name": "DEFAULT_GROUP" },
+#     ...
+#   }
+#
+# ⚠️ 容器里不能用 127.0.0.1 访问 Nacos（那是容器自己），
+#    要用 host.docker.internal（本 compose 已配 extra_hosts）。
+# ⚠️ 服务注册用的 IP 必须**别的进程也访问得到**（本项目注册的是 192.168.32.128，
+#    容器内可以直连）。注册 127.0.0.1 等于白注册。
+# =====================================================================
+discovery:
+  nacos:
+    host:
+      - "http://host.docker.internal:8848"
+    prefix: "/nacos/v1/"
+    timeout:
+      connect: 2000
+      send: 2000
+      read: 5000
+
+# nginx 默认只把白名单里的环境变量透传给 worker（默认只有 TZ），
+# 不在这里声明的话，插件里 os.getenv("AUTH_JWT_SECRET") 拿到的是 nil，
+# 表现为所有请求 500 "Auth secret not configured"。
+nginx_config:
+  envs:
+    - AUTH_JWT_SECRET
+

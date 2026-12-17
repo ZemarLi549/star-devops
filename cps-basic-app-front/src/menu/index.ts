@@ -22,16 +22,16 @@ export const menuTitleMap = [
     moduleId: MODULE_ID.RESOURCE_CONTROL
   },
   {
-    // CMDB 智能查询子应用：菜单在 sys_menu 目录里维护，
+    // CMDB 智能查询子应用：菜单在 sys_menu 目录里维护（模块 CMDB_QUERY），
     // 这里只是把「路径前缀 → 菜单模块」对上，左侧导航才能渲染出它的菜单树。
     title: 'CMDB 智能查询',
     key: 'cmdb',
-    moduleId: MODULE_ID.RESOURCE_CONTROL
+    moduleId: MODULE_ID.CMDB_QUERY
   },
   {
     title: 'AI 能力平台',
     key: 'ai-platform',
-    moduleId: MODULE_ID.RESOURCE_CONTROL
+    moduleId: MODULE_ID.AI_CAPABILITY
   },
   {
     title: '工作台',

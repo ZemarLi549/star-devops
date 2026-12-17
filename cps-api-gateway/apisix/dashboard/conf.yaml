@@ -1,0 +1,48 @@
+# =====================================================================
+# APISIX Dashboard 配置（覆盖镜像内置 conf/conf.yaml）
+#
+# Dashboard 直接读 **etcd**（和 APISIX 同一份数据，prefix=/apisix），
+# 不是走 Admin API。所以：
+#   - etcd 地址要用 compose 网络里的服务名（etcd:2379）
+#   - 它能改路由，但**本项目的路由事实源是仓库里的 routes/*.json**，
+#     所以 dashboard 只用来「看」，改路由请改 json 后跑 init_apisix_route.sh
+#
+# 端口：容器内 9000，宿主机映射到 9090（APISIX 本身占了 9000）。
+# =====================================================================
+conf:
+  listen:
+    host: 0.0.0.0
+    port: 9000
+
+  # 允许哪些来源访问 Manager API。
+  # 容器端口映射到宿主机后，来源会是 docker 网桥（172.16.0.0/12）。
+  allow_list:
+    - 127.0.0.1
+    - ::1
+    - 172.16.0.0/12
+    - 192.168.0.0/16
+
+  etcd:
+    endpoints:
+      - "etcd:2379"
+    # prefix: /apisix   # 与 APISIX 的 deployment.etcd.prefix 保持一致（默认就是 /apisix）
+
+  log:
+    error_log:
+      level: warn
+      file_path: /dev/stdout
+    access_log:
+      file_path: /dev/stdout
+
+  max_cpu: 2
+
+authentication:
+  secret:
+    # dashboard 自己签发登录 token 用的密钥，改掉默认值
+    star-devops-apisix-dashboard-secret-2026
+  expire_time: 3600
+  # 登录 Manager API 的账号（3.x 的用户是**写在配置里**的，不是数据库）。
+  # 本地默认 admin/admin；生产必须改掉。
+  users:
+    - username: admin
+      password: admin

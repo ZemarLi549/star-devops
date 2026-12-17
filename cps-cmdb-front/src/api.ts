@@ -38,10 +38,28 @@ function makeClient() {
 
 const client = makeClient();
 
+/**
+ * token 失效/过期：清掉会话并回门户登录页。
+ *
+ * 子应用自己不签发 token（用的是宿主的），所以过期只能由门户处理，
+ * 这里把失效信号转成一次「跳登录」，避免用户对着一个永远报错的页面。
+ */
+function sessionExpired() {
+  try {
+    localStorage.removeItem("userinfo");
+  } catch {
+    /* ignore */
+  }
+  if (!window.location.pathname.startsWith("/login")) {
+    window.location.href = "/login";
+  }
+}
+
 /** 后端统一返回 {code,message,data}，code != 200 视为业务失败。 */
 function unwrap(response: { data?: ApiRecord }) {
   const body = response.data || {};
   if (body.code !== undefined && body.code !== 200) {
+    if (body.code === 401) sessionExpired();
     throw new Error(body.message || "接口返回失败");
   }
   return body.data;

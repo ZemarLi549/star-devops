@@ -334,7 +334,7 @@ function VoiceProfileDialog({
 
 	return (
 		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
+			<DialogContent className="max-h-[calc(var(--app-h)-2rem)] overflow-y-auto sm:max-w-md">
 				<DialogHeader>
 					<DialogTitle>
 						{profile ? t('voiceProfile.editTitle') : t('voiceProfile.createTitle')}

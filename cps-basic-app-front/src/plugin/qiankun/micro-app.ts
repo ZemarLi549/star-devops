@@ -55,9 +55,9 @@ const microAppInit = (microAppsData) => {
       entry: item.entry, // 默认会加载这个路径下的html，解析里面的js
       activeRule: item.activeRule, // 匹配的路由
       container: "#sub_app", // 加载的容器
-      sandbox: {
-        strictStyleIsolation: true, // 开启样式隔离
-      },
+      // 注意：qiankun 2.10 里「每个子应用的 sandbox」会被忽略，
+      // 沙箱要统一在 start({ sandbox: { strictStyleIsolation: true } }) 里配
+      // （见 AppMain.vue / Container.vue）。
       props: {
         action,
         hasPathAuth: userStore.hasPathAuth,

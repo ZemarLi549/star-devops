@@ -7,11 +7,17 @@
 		<title>AgentScope</title>
 		<script>
 			// Applied before the first paint, so the theme never flashes.
-			const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-			const applyTheme = () =>
-				document.documentElement.classList.toggle('dark', darkQuery.matches);
+			//
+			// 默认**浅色**：门户（cps-basic-app-front）是浅色的，子应用跟着门户走，
+			// 不要跟着系统的 prefers-color-scheme 变深色（门户浅 + 子应用深，很割裂）。
+			// 用户在应用内切了主题就记在 localStorage，下次按它来。
+			const THEME_KEY = 'ai_platform_theme';
+			const applyTheme = () => {
+				const saved = localStorage.getItem(THEME_KEY);
+				const dark = saved ? saved === 'dark' : false;
+				document.documentElement.classList.toggle('dark', dark);
+			};
 			applyTheme();
-			darkQuery.addEventListener('change', applyTheme);
 		</script>
 	</head>
 	<body>

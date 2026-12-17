@@ -22,35 +22,33 @@ public class JWTUtil {
     /**
      * JWT 签名密钥。
      *
-     * 以前这里是 Keys.secretKeyFor(HS512) —— **每次进程启动随机生成一把**，
-     * 结果就是：服务一重启，浏览器里所有已登录的 token 全部失效，
-     * 首页接口报「JWT signature does not match」，用户被硬踢下线。
+     * 取值顺序（**网关要用同一把做本地验签，所以必须可共享**）：
+     *   1) 系统属性 auth.jwt.secret
+     *   2) 环境变量 AUTH_JWT_SECRET
+     *   3) 都没有 -> 落盘文件 ~/.auth-all/jwt.secret（首次随机生成，之后一直复用）
      *
-     * 现在按下面的顺序取密钥，保证**重启后老 token 仍然有效**：
-     *   1) 系统属性 token.jwt-secret
-     *   2) 环境变量 TOKEN_JWT_SECRET
-     *   3) 落盘文件 ~/.auth-all/jwt.secret（首次随机生成，之后一直复用）
+     * 注意：第 3 种（随机落盘）只有 auth-all 自己能用，网关无法验签，
+     * 所以**要启用网关统一鉴权，就必须走第 1/2 种**（密钥放配置中心/环境变量）。
+     *
+     * 配置的密钥要求 **≥ 64 字节**（HS512 的长度要求），Java 侧直接用原始字节做 HMAC key，
+     * Lua 侧（resty.jwt）也是用同一个字符串，**两边算法一致**，不用做摘要。
      */
     private static final Key SECRET_KEY = resolveSecretKey();
 
     private static Key resolveSecretKey() {
-        String configured = System.getProperty("token.jwt-secret");
+        String configured = System.getProperty("auth.jwt.secret");
         if (configured == null || configured.trim().isEmpty()) {
-            configured = System.getenv("TOKEN_JWT_SECRET");
+            configured = System.getenv("AUTH_JWT_SECRET");
         }
         if (configured != null && !configured.trim().isEmpty()) {
-            // HS512 要求密钥至少 64 字节，这里统一取 SHA-512 摘要，长度固定
-            return Keys.hmacShaKeyFor(sha512(configured.trim()));
+            byte[] raw = configured.trim().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            if (raw.length < 64) {
+                throw new IllegalStateException(
+                        "auth.jwt.secret 至少需要 64 字节（HS512 要求），当前 " + raw.length);
+            }
+            return Keys.hmacShaKeyFor(raw);
         }
         return Keys.hmacShaKeyFor(readOrCreatePersistedSecret());
-    }
-
-    private static byte[] sha512(String raw) {
-        try {
-            return java.security.MessageDigest.getInstance("SHA-512").digest(raw.getBytes("UTF-8"));
-        } catch (Exception e) {
-            throw new IllegalStateException("计算 JWT 密钥摘要失败", e);
-        }
     }
 
     /** 读取落盘的密钥；没有就生成一份并保存。 */

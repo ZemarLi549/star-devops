@@ -86,6 +86,7 @@ import { useVoiceProfiles } from '@/hooks/useVoiceProfiles';
 import { useWorkspace } from '@/hooks/useWorkspace.ts';
 import { useWorkspaceStatus } from '@/hooks/useWorkspaceStatus';
 import { useTranslation } from '@/i18n/useI18n';
+import { uuid4 } from '@/lib/uuid';
 import { getPendingHitlCalls } from '@/lib/pendingToolCalls';
 import type { VoicePlayback } from '@/lib/pipelineVoiceSession';
 
@@ -1064,7 +1065,7 @@ export function ChatViewport({
 			<main ref={viewportRef} className="flex size-full min-w-0">
 				<ResizablePanelGroup orientation="horizontal">
 					<ResizablePanel
-						className="flex flex-1 rounded-[22px] bg-card shadow-panel"
+						className="flex flex-1 rounded-[22px] border border-border bg-card shadow-panel"
 						minSize={panelsInSheet ? '100%' : '24rem'}
 					>
 						<div className="flex flex-col flex-1 min-h-0 min-w-0 overflow-x-hidden p-2">
@@ -1419,7 +1420,7 @@ export function ChatViewport({
 										const filePath = (file as File & { path?: string }).path;
 										if (filePath) {
 											return {
-												id: crypto.randomUUID(),
+												id: uuid4(),
 												type: 'data' as const,
 												source: {
 													type: 'url' as const,
@@ -1434,7 +1435,7 @@ export function ChatViewport({
 										if (file.type === 'text/plain') {
 											const text = await file.text();
 											return {
-												id: crypto.randomUUID(),
+												id: uuid4(),
 												type: 'text' as const,
 												text: `[File: ${file.name}]\n${text}`,
 												created_at: new Date().toISOString(),
@@ -1448,7 +1449,7 @@ export function ChatViewport({
 										}
 										const base64 = btoa(binary);
 										return {
-											id: crypto.randomUUID(),
+											id: uuid4(),
 											type: 'data' as const,
 											source: {
 												type: 'base64' as const,

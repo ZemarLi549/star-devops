@@ -517,7 +517,7 @@ export const CredentialPage = () => {
 	return (
 		<div className="flex h-full w-full p-2 gap-2">
 			{/* Left sidebar */}
-			<Sidebar collapsible="none" className="rounded-[22px]">
+			<Sidebar collapsible="none" className="rounded-[22px] border border-border">
 				<SidebarHeader className={'flex flex-col p-[20px_18px_14px] gap-y-1'}>
 					<div className="text-xl font-medium tracking-[-0.02em] text-foreground">
 						{t('common.credential')}
@@ -625,7 +625,7 @@ export const CredentialPage = () => {
 			</Sidebar>
 
 			{/* Right detail */}
-			<main className="flex-1 min-h-0 overflow-hidden rounded-[22px] bg-card shadow-panel">
+			<main className="flex-1 min-h-0 overflow-hidden rounded-[22px] border border-border bg-card shadow-panel">
 				{selectedCredential ? (
 					<DetailPanel
 						credential={selectedCredential}

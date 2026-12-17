@@ -1,3 +1,4 @@
+import { getPortalContainer } from '@/lib/portal-container';
 import * as React from 'react';
 import { Select as SelectPrimitive } from 'radix-ui';
 
@@ -56,7 +57,7 @@ function SelectContent({
 	...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
 	return (
-		<SelectPrimitive.Portal>
+		<SelectPrimitive.Portal container={getPortalContainer()}>
 			<SelectPrimitive.Content
 				data-slot="select-content"
 				data-align-trigger={position === 'item-aligned'}

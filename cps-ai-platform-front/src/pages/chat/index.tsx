@@ -1,4 +1,5 @@
 import { format, isToday } from 'date-fns';
+import { isEmbed, notifyHostClose } from '@/lib/embed';
 import {
 	BotMessageSquare,
 	Cable,
@@ -11,6 +12,7 @@ import {
 	Settings2,
 	Trash2,
 	Users,
+	X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -270,7 +272,18 @@ const ChatPageInner = () => {
 	const earlierSessions = sessions.filter((sess) => !isToday(new Date(sess.session.created_at)));
 
 	return (
-		<div className="flex h-full w-full p-2 gap-2">
+		<div className="relative flex h-full w-full p-2 gap-2">
+			{/* 浮窗模式：右上角给个关闭按钮，通知宿主收起浮窗 */}
+			{isEmbed ? (
+				<button
+					type="button"
+					onClick={notifyHostClose}
+					title={t('common.close')}
+					className="absolute right-3 top-3 z-30 rounded-full bg-surface-muted p-1.5 text-muted-foreground transition-colors hover:bg-surface hover:text-foreground"
+				>
+					<X className="size-4" />
+				</button>
+			) : null}
 			{/*
 			 * Desktop stays `collapsible="none"` so the session list sits in
 			 * normal flow beside the app rail (AppSidebar). Mobile switches to
@@ -278,7 +291,9 @@ const ChatPageInner = () => {
 			 * (the drawer we want) — instead of the desktop `fixed left-0`
 			 * container, which would otherwise cover the app rail.
 			 */}
-			<Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className="rounded-[22px]">
+			{/* 浮窗嵌入模式：宽度有限，只留对话区（会话/Agent 列表在浮窗里用不上） */}
+			{!isEmbed ? (
+			<Sidebar collapsible={isMobile ? 'offcanvas' : 'none'} className="rounded-[22px] border border-border">
 				{/* Scrolling moves down to the session list below, so the
 				    agent picker and the new-session button stay put. */}
 				<SidebarContent className="my-2 overflow-hidden">
@@ -557,6 +572,7 @@ const ChatPageInner = () => {
 					</SidebarGroup>
 				</SidebarContent>
 			</Sidebar>
+			) : null}
 			<div className="flex flex-1 min-w-0">
 				<ChatViewport
 					agentId={effectiveAgentId}

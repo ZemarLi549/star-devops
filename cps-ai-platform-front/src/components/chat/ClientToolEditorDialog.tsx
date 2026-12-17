@@ -90,7 +90,7 @@ export function ClientToolEditorDialog({
 
 	return (
 		<Dialog open onOpenChange={(open) => !open && onClose()}>
-			<DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+			<DialogContent className="max-h-[calc(var(--app-h)-2rem)] overflow-y-auto sm:max-w-xl">
 				<DialogHeader>
 					<DialogTitle>
 						{t(tool ? 'clientTools.editor.editTitle' : 'clientTools.editor.addTitle')}

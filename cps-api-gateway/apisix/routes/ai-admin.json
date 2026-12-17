@@ -1,7 +1,7 @@
 {
   "id": "ai-governance",
-  "name": "AI 能力治理（:9073）",
-  "desc": "AI 能力治理（:9073）",
+  "name": "AI 能力治理（:9073）（上游来自 Nacos 发现）",
+  "desc": "AI 能力治理（:9073）（网关统一认证：本地验签 + Redis 注销态）；上游由 Nacos 服务发现提供：cps-ai-platform（原静态节点 {'host.docker.internal:9073': 1}）",
   "uri": "/api/ai/*",
   "methods": [
     "GET",
@@ -16,15 +16,18 @@
     "type": "roundrobin",
     "scheme": "http",
     "pass_host": "rewrite",
-    "nodes": {
-      "host.docker.internal:9073": 1
-    },
     "timeout": {
       "connect": 2,
       "send": 10,
       "read": 30
     },
-    "upstream_host": "host.docker.internal"
+    "upstream_host": "host.docker.internal",
+    "discovery_type": "nacos",
+    "service_name": "cps-ai-platform",
+    "discovery_args": {
+      "namespace_id": "st-observable",
+      "group_name": "DEFAULT_GROUP"
+    }
   },
   "plugins": {
     "limit-count": {
@@ -43,6 +46,11 @@
       "rejected_code": 503,
       "key": "remote_addr",
       "key_type": "var"
+    },
+    "cmdb-auth": {
+      "redis_host": "host.docker.internal",
+      "redis_port": 6379,
+      "redis_password": "zemarli_549"
     }
   }
 }

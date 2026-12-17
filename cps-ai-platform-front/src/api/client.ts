@@ -13,6 +13,21 @@ export const getBaseUrl = () => {
 };
 export const getUserId = () => localStorage.getItem('username') ?? '';
 
+/**
+ * token 失效/过期时跳门户登录页。
+ * 子应用用的是宿主的 token，自己不签发，过期只能由门户接管。
+ */
+function sessionExpired(): void {
+	try {
+		localStorage.removeItem('userinfo');
+	} catch {
+		/* ignore */
+	}
+	if (!window.location.pathname.startsWith('/login')) {
+		window.location.href = '/login';
+	}
+}
+
 /** Fixed destination and identity for work that outlives the current view. */
 export interface ApiScope {
 	readonly baseUrl: string;
@@ -144,6 +159,8 @@ async function streamRequest(path: string, options: RequestOptions = {}): Promis
 	if (!res.ok) {
 		const { detail, code } = await extractErrorDetail(res);
 		const error = new ApiError(res.status, detail, code);
+		// token 失效/过期：清掉会话回门户登录页（子应用自己不签发 token）
+		if (res.status === 401 || code === 401) sessionExpired();
 		if (!silent) toast.error(detail);
 		throw error;
 	}

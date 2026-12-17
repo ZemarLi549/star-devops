@@ -1,3 +1,4 @@
+import { uuid4 } from '@/lib/uuid';
 import {
 	createContext,
 	useCallback,
@@ -161,7 +162,7 @@ function reducer(state: UploadTask[], action: Action): UploadTask[] {
 
 function newTaskId(): string {
 	if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
-		return crypto.randomUUID();
+		return uuid4();
 	}
 	return `upload-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }

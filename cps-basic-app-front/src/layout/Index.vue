@@ -2,17 +2,18 @@
   <div class="base-application-app-wrapper">
     <component
       :is="isSingleDeploy ? NavBarSingleDeploy : NavBar"
-      v-if="!['login'].includes(key) && !isfullscreen"
+      v-if="!['login'].includes(key) && !isfullscreen && !isFramed"
       :activeMenu="activeMenu"
     ></component>
     <div
       class="base-application-main-container"
-      :style="`height: calc(100vh - ${isfullscreen ? 0 : 56}px);`"
+      :style="`height: calc(100vh - ${isfullscreen || isFramed ? 0 : 56}px);`"
     >
       <SideBar
         v-if="
           !['control', 'login', 'usermanage', '404', '401'].includes(key) &&
-          !isfullscreen
+          !isfullscreen &&
+          !isFramed
         "
         :activeMenu="activeMenu"
       />
@@ -57,6 +58,12 @@ const key = computed(() => {
 const activeMenu = computed(() => {
   return userStore.currentMenu;
 });
+
+/**
+ * 被 iframe 嵌起来时（比如浮窗 AI 助手）只渲染内容区：
+ * 不显示门户的顶栏和左侧菜单，页面里只有子应用本身。
+ */
+const isFramed = window.self !== window.top;
 
 const isfullscreen = ref(false);
 isfullscreen.value = route.fullPath.includes("isfullscreen");

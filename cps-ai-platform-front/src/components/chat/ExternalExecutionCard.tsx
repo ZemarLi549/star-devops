@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useTranslation } from '@/i18n/useI18n';
+import { uuid4 } from '@/lib/uuid';
 import { cn } from '@/lib/utils';
 
 interface AskUserOption {
@@ -113,7 +114,7 @@ function AskUserCard({
 		try {
 			await onResult({
 				type: EventType.EXTERNAL_EXECUTION_RESULT,
-				id: crypto.randomUUID(),
+				id: uuid4(),
 				created_at: createdAt,
 				reply_id: replyId,
 				execution_results: [

@@ -4,8 +4,10 @@ import * as React from 'react';
 import type { ChannelRecord, ChannelStatus, ChannelTypeSchema } from '@/api';
 import { channelApi } from '@/api';
 import { DeleteDialog } from '@/components/dialog/DeleteDialog';
+import { Button } from '@/components/ui/button';
 import {
 	Empty,
+	EmptyContent,
 	EmptyDescription,
 	EmptyHeader,
 	EmptyMedia,
@@ -198,12 +200,27 @@ export function ChannelPage() {
 		<div className="flex size-full p-2">
 			<ResizablePanelGroup orientation="horizontal">
 				<ResizablePanel minSize="24rem">
-					<main className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] bg-card shadow-panel">
-						<div className="px-6 pt-5 pb-4">
-							<div className="text-2xl font-semibold">{t('channel.title')}</div>
-							<div className="mt-1 text-sm text-muted-foreground">
-								{t('channel.subtitle')}
+					<main className="flex h-full min-h-0 min-w-0 flex-col overflow-hidden rounded-[22px] border border-border bg-card shadow-panel">
+						<div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+							<div>
+								<div className="text-2xl font-semibold">{t('channel.title')}</div>
+								<div className="mt-1 text-sm text-muted-foreground">
+									{t('channel.subtitle')}
+								</div>
 							</div>
+							{/* 页头放一个真正的「添加频道」按钮：
+							    页面里原来只有一张分��标题写着「添加频道」，
+							    看着像按钮但点了没反应（它只是 <span>）。 */}
+							<Button
+								size="sm"
+								className="shrink-0"
+								onClick={() => setCreateType(types[0]?.channel_type ?? 'feishu')}
+								disabled={types.length === 0}
+								title={types.length === 0 ? '没有可用的频道类型' : undefined}
+							>
+								<Plus className="size-4" />
+								{t('channel.sectionAdd')}
+							</Button>
 						</div>
 						<Separator />
 
@@ -227,6 +244,16 @@ export function ChannelPage() {
 													{t('channel.empty.description')}
 												</EmptyDescription>
 											</EmptyHeader>
+												<EmptyContent>
+													<Button
+														size="sm"
+														onClick={() => setCreateType(types[0]?.channel_type ?? 'feishu')}
+														disabled={types.length === 0}
+													>
+														<Plus className="size-4" />
+														{t('channel.sectionAdd')}
+													</Button>
+												</EmptyContent>
 										</Empty>
 									) : (
 										<section className="mb-2">

@@ -11,5 +11,12 @@
     <div id="basic_app" style="width: 100%; height: 100%"></div>
 
     <script type="module" src="/src/main.ts"></script>
+      <!--
+      浮窗 AI 助手：右下角的对话浮窗，嵌的是 AI 能力平台的对话页（?embed=1）。
+      挂在门户上 = 整个平台每个页面都能用（子应用被 qiankun 嵌进来时也生效）。
+      注意：qiankun 沙箱里执行子应用入口 HTML 的 script 不可靠，
+      所以浮窗脚本统一由门户加载，不放进子应用。
+    -->
+    <script src="/ai-widget.js"></script>
   </body>
 </html>

@@ -1,7 +1,7 @@
 {
   "id": "astrbot",
   "name": "AstrBot 对话网关（:6185，SSE 流式透传）",
-  "desc": "AstrBot 对话网关（:6185，SSE 流式透传）",
+  "desc": "AstrBot 对话网关（:6185，SSE 流式透传）（网关统一认证：本地验签 + Redis 注销态）",
   "uri": "/api/astrbot/*",
   "methods": [
     "GET",
@@ -43,6 +43,11 @@
       "rejected_code": 503,
       "key": "remote_addr",
       "key_type": "var"
+    },
+    "cmdb-auth": {
+      "redis_host": "host.docker.internal",
+      "redis_port": 6379,
+      "redis_password": "zemarli_549"
     }
   }
 }

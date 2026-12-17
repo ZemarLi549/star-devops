@@ -120,7 +120,8 @@ router.afterEach((to) => {
   Nprogress.done();
 });
 
-router.onError(() => {
+router.onError((e: any) => {
+  console.error('[router.onError]', e && e.message, e);
   // 路由发生错误后销毁进度条
   Nprogress.remove();
 });

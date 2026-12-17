@@ -46,6 +46,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { UnacknowledgedToolSubmission, type ReplyPhase } from '@/hooks/useMessages';
 import { useSearchHistory } from '@/hooks/useSearchHistory';
 import { useTranslation } from '@/i18n/useI18n';
+import { uuid4 } from '@/lib/uuid';
 import type { RealtimeASRConfig } from '@/lib/browserRealtimeASRTransport';
 import type { RealtimeConnectionState } from '@/lib/browserWebRTCTransport';
 import {
@@ -513,7 +514,7 @@ const ChatContentComponent: React.FC<ChatContentProps> = ({
 													size={'xs'}
 													onClick={() => {
 														const block: TextBlock = {
-															id: crypto.randomUUID(),
+															id: uuid4(),
 															type: 'text',
 															text: t(
 																'chat.maxItersExceeded.continue',

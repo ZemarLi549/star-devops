@@ -2,6 +2,7 @@ import { Outlet } from 'react-router-dom';
 
 import { qiankunWindow } from 'vite-plugin-qiankun/dist/helper';
 import { AppSidebar } from '@/components/layout/AppSidebar';
+import { isEmbed } from '@/lib/embed';
 import { SidebarInset, SidebarProvider } from '@/components/ui/sidebar';
 
 /**
@@ -15,9 +16,13 @@ const standalone = !qiankunWindow.__POWERED_BY_QIANKUN__;
 
 export function AppLayout() {
 	return (
-		<div className="h-screen flex">
+		// 嵌在门户里时用 h-full（填满 qiankun 给的容器）：
+		// 容器高度是 calc(100vh - 57px)，用 h-screen(100vh) 会溢出，
+		// 页面被门户的内容区裁掉一半（聊天页尤其明显）。
+		// 独立访问时才用 h-screen 占满整屏。
+		<div className={standalone ? 'h-screen flex' : 'h-full flex'}>
 			<SidebarProvider>
-				{standalone ? <AppSidebar /> : null}
+				{standalone && !isEmbed ? <AppSidebar /> : null}
 				<SidebarInset className="flex-1 overflow-hidden bg-canvas">
 					<Outlet />
 				</SidebarInset>

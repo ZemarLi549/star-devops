@@ -8,6 +8,14 @@
 """
 import json
 import os
+import shutil
+import tempfile
+import contextlib
+
+try:
+    import fcntl
+except ImportError:      # pragma: no cover - Windows 没有 flock
+    fcntl = None
 
 from cmdb import ai_tools
 from cmdb import repository as repo
@@ -94,6 +102,74 @@ def workspace_dir(app_config):
         os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "workspace")
 
 
+# ---------------------------------------------------------------------------
+# 多实例（共用 NAS 工作区）需要的两个基本功
+#
+# CMDB 域和 AI 平台域**物化的是同一份工作区**（同一组 skills/ 与 tools.json），
+# 所以多副本部署时两边的写入必须都是原子的、且互斥：
+#   - 直接 open(...,"w") 覆盖写 → 另一个实例正好读到半截 JSON → MCP 工具加载失败；
+#   - 两个实例同时物化 → 互相覆盖。
+# 写文件一律「临时文件 + os.replace」原子替换，目录用 flock 锁串行化。
+# ---------------------------------------------------------------------------
+
+
+def atomic_write(path, data, binary=False):
+    """原子写文件：先写同目录临时文件，再 rename 覆盖（POSIX/NFS 都原子）。"""
+    d = os.path.dirname(path) or "."
+    os.makedirs(d, exist_ok=True)
+    # mkstemp 建出来是 0600；保持原文件的权限（没有就用 0644）——
+    # 否则多实例下不同用户互相读不到文件
+    try:
+        mode = os.stat(path).st_mode & 0o777
+    except OSError:
+        mode = 0o644
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".tmp-", suffix=".part")
+    try:
+        os.chmod(tmp, mode)
+        if binary:
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+        else:
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(data)
+                fh.flush()
+                os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+@contextlib.contextmanager
+def workspace_lock(ws):
+    """同一份工作区的物化互斥锁（跨实例）；文件系统不支持 flock 时降级为不加锁。"""
+    os.makedirs(ws, exist_ok=True)
+    path = os.path.join(ws, ".materialize.lock")
+    fh = open(path, "a+")
+    locked = False
+    if fcntl is not None:
+        try:
+            fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            locked = True
+        except (OSError, IOError):
+            locked = False
+    try:
+        yield
+    finally:
+        if locked:
+            try:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        fh.close()
+
+
+
 def materialize_workspace(app_config, conn):
     """把后台配置的 Skill / MCP Server 物化成 AgentScope 工作区。
 
@@ -103,6 +179,8 @@ def materialize_workspace(app_config, conn):
       workspace/skills/<code>/SKILL.md
       workspace/knowledge/KNOWLEDGE.md
       workspace/tools.json
+
+    多副本共用同一份工作区（NAS）时，整段在 flock 锁里跑、写入全是原子的。
     """
     ws = workspace_dir(app_config)
     skills_dir = os.path.join(ws, "skills")
@@ -110,69 +188,69 @@ def materialize_workspace(app_config, conn):
     os.makedirs(skills_dir, exist_ok=True)
     os.makedirs(knowledge_dir, exist_ok=True)
 
-    # 1) 清理已下线/删除的技能目录
-    rows = repo._rows(conn, "SELECT skill_code, name, description, content_md, status FROM cmdb_skill", [])
-    alive = set()
-    for r in rows:
-        if r["status"] != "enabled":
-            continue
-        code = r["skill_code"]
-        alive.add(code)
-        d = os.path.join(skills_dir, code)
-        os.makedirs(d, exist_ok=True)
-        body = repo._read_text(r["content_md"]) or ""
-        # frontmatter 用 yaml 风格，name/description 必填
-        front = "---\nname: %s\ndescription: %s\n---\n\n" % (code, r["description"] or r["name"] or "")
-        with open(os.path.join(d, "SKILL.md"), "w", encoding="utf-8") as fh:
-            fh.write(front + body)
-    for name in os.listdir(skills_dir):
-        p = os.path.join(skills_dir, name)
-        if os.path.isdir(p) and name not in alive:
-            for f in os.listdir(p):
-                os.remove(os.path.join(p, f))
-            os.rmdir(p)
+    with workspace_lock(ws):
+        # 1) 清理已下线/删除的技能目录
+        rows = repo._rows(conn, "SELECT skill_code, name, description, content_md, status FROM cmdb_skill", [])
+        alive = set()
+        for r in rows:
+            if r["status"] != "enabled":
+                continue
+            code = r["skill_code"]
+            alive.add(code)
+            d = os.path.join(skills_dir, code)
+            # 目录不 rmtree 重建（重建期间别的实例正好去读会扑空），只原子替换文件
+            os.makedirs(d, exist_ok=True)
+            body = repo._read_text(r["content_md"]) or ""
+            # frontmatter 用 yaml 风格，name/description 必填
+            front = "---\nname: %s\ndescription: %s\n---\n\n" % (code, r["description"] or r["name"] or "")
+            atomic_write(os.path.join(d, "SKILL.md"), front + body)
+        for name in os.listdir(skills_dir):
+            p = os.path.join(skills_dir, name)
+            if os.path.isdir(p) and name not in alive and not name.startswith(".tmp-"):
+                shutil.rmtree(p, ignore_errors=True)
 
-    # 2) 领域知识（资源类型/关系类型在 Oracle 的资源库里）
-    res_conn = repo.get_conn(app_config)
-    types = repo._rows(res_conn, "SELECT type_code, type_name FROM cmdb_ci_type ORDER BY sort_num", [])
-    rels = repo._rows(res_conn, "SELECT rel_code, rel_name FROM cmdb_rel_type ORDER BY sort_num", [])
-    lines = ["# CMDB 领域知识", "",
-             "## 资源类型", ""]
-    for t in types:
-        lines.append("- `%s` %s" % (t["type_code"], t["type_name"]))
-    lines += ["", "## 关系类型（拓扑的边）", ""]
-    for r in rels:
-        lines.append("- `%s` %s" % (r["rel_code"], r["rel_name"]))
-    lines += ["",
-              "## 口径说明", "",
-              "- `maintainer_a` 是主岗维护人，`maintainer_b` 是备岗维护人，均为平台账号。",
-              "- 部门用 `dept_path` 表示层级路径（如 `研发中心/平台组`），统计时含所有子部门。",
-              "- 拓扑按「应用 → 数据库/中间件 → 虚拟机 → 物理机」逐层展开。",
-              "- 工具返回的字段都是真实数据，回答时不要补全未返回的字段。",
-              ""]
-    with open(os.path.join(knowledge_dir, "KNOWLEDGE.md"), "w", encoding="utf-8") as fh:
-        fh.write("\n".join(lines))
+        # 2) 领域知识（资源类型/关系类型在 Oracle 的资源库里）
+        res_conn = repo.get_conn(app_config)
+        types = repo._rows(res_conn, "SELECT type_code, type_name FROM cmdb_ci_type ORDER BY sort_num", [])
+        rels = repo._rows(res_conn, "SELECT rel_code, rel_name FROM cmdb_rel_type ORDER BY sort_num", [])
+        lines = ["# CMDB 领域知识", "",
+                 "## 资源类型", ""]
+        for t in types:
+            lines.append("- `%s` %s" % (t["type_code"], t["type_name"]))
+        lines += ["", "## 关系类型（拓扑的边）", ""]
+        for r in rels:
+            lines.append("- `%s` %s" % (r["rel_code"], r["rel_name"]))
+        lines += ["",
+                  "## 口径说明", "",
+                  "- `maintainer_a` 是主岗维护人，`maintainer_b` 是备岗维护人，均为平台账号。",
+                  "- 部门用 `dept_path` 表示层级路径（如 `研发中心/平台组`），统计时含所有子部门。",
+                  "- 拓扑按「应用 → 数据库/中间件 → 虚拟机 → 物理机」逐层展开。",
+                  "- 工具返回的字段都是真实数据，回答时不要补全未返回的字段。",
+                  ""]
+        atomic_write(os.path.join(knowledge_dir, "KNOWLEDGE.md"), "\n".join(lines))
 
-    # 3) MCP Server 配置
-    mcp_rows = repo._rows(conn, "SELECT mcp_code, name, transport, url, command, args, "
-                                 "enabled_tools, status FROM cmdb_mcp_server", [])
-    servers = {}
-    for m in mcp_rows:
-        if m["status"] != "enabled":
-            continue
-        entry = {"name": m["mcp_code"]}
-        if m["transport"] == "stdio":
-            entry["command"] = m["command"]
-            entry["args"] = repo._parse_json(m["args"]) or []
-        else:
-            entry["transport"] = m["transport"] or "streamableHttp"
-            entry["url"] = m["url"]
-        tools = repo._parse_json(m["enabled_tools"])
-        if isinstance(tools, list) and tools:
-            entry["enabled_tools"] = tools
-        servers[m["mcp_code"]] = entry
-    with open(os.path.join(ws, "tools.json"), "w", encoding="utf-8") as fh:
-        json.dump({"mcpServers": servers}, fh, ensure_ascii=False, indent=2)
+        # 3) MCP Server 配置
+        mcp_rows = repo._rows(conn, "SELECT mcp_code, name, transport, url, command, args, "
+                                     "enabled_tools, status FROM cmdb_mcp_server", [])
+        servers = {}
+        for m in mcp_rows:
+            if m["status"] != "enabled":
+                continue
+            entry = {"name": m["mcp_code"]}
+            if m["transport"] == "stdio":
+                entry["command"] = m["command"]
+                entry["args"] = repo._parse_json(m["args"]) or []
+            else:
+                entry["transport"] = m["transport"] or "streamableHttp"
+                entry["url"] = m["url"]
+            tools = repo._parse_json(m["enabled_tools"])
+            if isinstance(tools, list) and tools:
+                entry["enabled_tools"] = tools
+            servers[m["mcp_code"]] = entry
+        atomic_write(
+            os.path.join(ws, "tools.json"),
+            json.dumps({"mcpServers": servers}, ensure_ascii=False, indent=2),
+        )
     return ws
 
 

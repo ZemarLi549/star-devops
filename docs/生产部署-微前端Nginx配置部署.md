@@ -166,6 +166,57 @@ server {
 }
 ```
 
+### 6.1 qiankun 微前端子应用的路径写法（重要）
+
+**别把子应用的整个前缀 alias 过去**：
+
+```nginx
+# ❌ 以前这么写：/ai-platform/* 全给子应用的 dist
+location /ai-platform/ {
+    alias /data/apps/star-devops/cps-ai-platform-front/dist/;
+    index index.html;
+    try_files $uri $uri/ /ai-platform/index.html;
+}
+```
+
+问题：`/ai-platform/*` 其实是**门户的路由**（门户里再把子应用挂上去）。
+整段 alias 掉以后，「刷新/粘贴地址」拿到的是子应用**独立运行**的页面，
+「从门户菜单点进去」才是嵌入态 —— 同一路径两种形态，用户会觉得子应用老在切换。
+
+正确写法：**拆成三类**（资源 / 入口 HTML / 其余路径）。
+
+```nginx
+# ① 子应用的静态资源（构建时 base=/ai-platform/，资源路径是绝对的）
+location ~ ^/ai-platform/(assets/.*|voice/.*)$ {
+    alias /data/apps/star-devops/cps-ai-platform-front/dist/$1;
+    access_log off;
+    expires 7d;
+}
+location = /ai-platform/agentscope.svg {
+    alias /data/apps/star-devops/cps-ai-platform-front/dist/agentscope.svg;
+}
+
+# ② qiankun 加载子应用的入口 HTML
+#    （Admin 下发的 module_url 要指向这里：/ai-platform/index.html）
+location = /ai-platform/index.html {
+    alias /data/apps/star-devops/cps-ai-platform-front/dist/index.html;
+}
+
+# ③ 其余同前缀路径 -> 门户 SPA，门户再把子应用挂上去
+location /ai-platform/ {
+    try_files $uri /index.html;
+}
+```
+
+配套：**Admin 里微应用的入口地址要改成入口 HTML**（`sys_deploy_meta_info.module_url`）：
+
+```sql
+update sys_deploy_meta_info set module_url = 'http://<门户域名>:80/ai-platform/index.html'
+ where module_name = 'ai-platform';
+```
+
+本机实际配置见 `docs/templates/nginx-star-devops.conf`。
+
 ## 7. 如果启用 KrakenD
 
 如果前端不直接代理到后端，而是统一代理到 `cps-api-gateway`，可改成：

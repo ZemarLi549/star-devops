@@ -96,6 +96,8 @@ const configStore = useConfigStore();
 const platformList = [
   { label: "工作台", value: "WORK_BENCH" },
   { label: "账号权限", value: "RESOURCE_CONTROL" },
+  { label: "CMDB 智能查询", value: "CMDB_QUERY" },
+  { label: "AI 能力平台", value: "AI_CAPABILITY" },
   {
     label: "服务中心",
     value: "BUSINESS_OBSERVATION",

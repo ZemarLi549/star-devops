@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import os
+import sys
 import uuid
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -16,6 +17,8 @@ import yaml
 
 ROOT_DIR = Path(__file__).resolve().parent
 CONFIG_FILE = Path(os.getenv("CONFIG_FILE", ROOT_DIR / "config" / "application.yaml"))
+# 本次配置来自 Nacos 还是本地文件（启动日志用）
+CONFIG_SOURCE = "local"
 
 
 def substitute_env(value: Any) -> Any:
@@ -45,12 +48,45 @@ def walk_env(data: Any) -> Any:
 
 
 def load_config() -> Dict[str, Any]:
+    """配置来源：Nacos 配置中心优先，取不到退回本地文件。
+
+    Nacos 里的坐标写在本地文件的 nacos: 段（server-addr / namespace / group / data-id），
+    这样「用哪个命名空间」这件事仍然在服务自己的配置文件里看得到。
+    """
+    local_raw: Dict[str, Any] = {}
     if CONFIG_FILE.exists():
         with CONFIG_FILE.open("r", encoding="utf-8") as fh:
-            raw = yaml.safe_load(fh) or {}
-    else:
-        raw = {}
+            local_raw = yaml.safe_load(fh) or {}
+
+    raw = local_raw
+    source = "local"
+    nacos_cfg = local_raw.get("nacos", {}) or {}
+    common_lib = ROOT_DIR.parent / "scripts" / "python"
+    if os.getenv("NACOS_CONFIG_ENABLED", "true").lower() != "false" and common_lib.is_dir():
+        if str(common_lib) not in sys.path:
+            sys.path.insert(0, str(common_lib))
+        try:
+            from nacos_config import load_config as _nacos_load
+
+            data_id = nacos_cfg.get("data-id") or "application.yaml"
+            group = nacos_cfg.get("group") or "cps-ai-productivity-service"
+            namespace = nacos_cfg.get("namespace") or "st-observable"
+            server_addr = nacos_cfg.get("server-addr") or "192.168.32.128:8848"
+            fetched, src = _nacos_load(
+                str(CONFIG_FILE),
+                data_id=data_id,
+                group=group,
+                namespace=namespace,
+                server_addr=server_addr,
+            )
+            if fetched:
+                raw, source = fetched, src
+        except Exception as exc:
+            print("Nacos 配置读取失败（改用本地文件）：%s" % exc)
+
     raw = walk_env(raw)
+    global CONFIG_SOURCE
+    CONFIG_SOURCE = source
     return {
         "app": raw.get("app", {}),
         "server": raw.get("server", {}),
@@ -1290,11 +1326,38 @@ def main() -> None:
     port = int(os.getenv("SERVER_PORT", config.get("server", {}).get("port", 9060)))
     app = make_app(config)
     app.listen(port)
+
+    # 注册到 Nacos（注册中心）：APISIX 网关后续可用 discovery_type=nacos 做上游发现
+    nacos_reg = None
+    common_lib = ROOT_DIR.parent / "scripts" / "python"
+    if common_lib.is_dir():
+        if str(common_lib) not in sys.path:
+            sys.path.insert(0, str(common_lib))
+        try:
+            from nacos_register import NacosRegistrar
+
+            nacos_cfg = config.get("nacos", {}) or {}
+            nacos_reg = NacosRegistrar(
+                config.get("app", {}).get("name", "cps-ai-productivity-service"),
+                port,
+                server_addr=nacos_cfg.get("server-addr", "192.168.32.128:8848"),
+                namespace=nacos_cfg.get("namespace", "st-observable"),
+                # 注册组统一 DEFAULT_GROUP（配置组 group 是另一回事）
+                group=nacos_cfg.get("registry-group", "DEFAULT_GROUP"),
+            )
+            ok = nacos_reg.start()
+            print("Nacos 注册：%s（%s:%s group=%s namespace=%s）" % (
+                "成功" if ok else "失败", nacos_reg.ip, nacos_reg.port,
+                nacos_reg.group, nacos_reg.namespace))
+        except Exception as exc:
+            print("Nacos 注册跳过（不影响主服务）: %s" % exc)
+
     print(
         json.dumps(
             {
                 "service": config.get("app", {}).get("name", "cps-ai-productivity-service"),
                 "port": port,
+                "configSource": "nacos" if CONFIG_SOURCE == "nacos" else "local",
                 "nacosServer": config.get("nacos", {}).get("server-addr", "127.0.0.1:8848"),
                 "nacosNamespace": config.get("nacos", {}).get("namespace", "st-observable"),
                 "collectorDataRoot": str(collector_data_root(config)),
@@ -1306,7 +1369,14 @@ def main() -> None:
             ensure_ascii=False,
         )
     )
-    tornado.ioloop.IOLoop.current().start()
+    try:
+        tornado.ioloop.IOLoop.current().start()
+    finally:
+        if nacos_reg is not None:
+            try:
+                nacos_reg.stop()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

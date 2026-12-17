@@ -42,6 +42,7 @@ import { useChatDraft, type ProcessedFile } from '@/hooks/useChatDraft';
 import type { ReplyPhase } from '@/hooks/useMessages';
 import { useRealtimeAudioRecorder } from '@/hooks/useRealtimeAudioRecorder';
 import { useTranslation } from '@/i18n/useI18n.ts';
+import { uuid4 } from '@/lib/uuid';
 import type { RealtimeASRConfig } from '@/lib/browserRealtimeASRTransport';
 import type { RealtimeConnectionState } from '@/lib/browserWebRTCTransport';
 import { cn } from '@/lib/utils';
@@ -402,7 +403,7 @@ export const TextInput = forwardRef<TextInputRef, TextInputProps>(
 			// Add text block
 			if (value.trim()) {
 				const textBlock: TextBlock = {
-					id: crypto.randomUUID(),
+					id: uuid4(),
 					type: 'text',
 					text: value.trim(),
 					created_at: new Date().toISOString(),
@@ -418,6 +419,7 @@ export const TextInput = forwardRef<TextInputRef, TextInputProps>(
 				}
 			});
 
+			document.documentElement.setAttribute('data-dbg-input', JSON.stringify({blocks: blocks.length, valueLen: value.length}));
 			const submission = ++submissionRef.current;
 			const isCurrent = () => mountedRef.current && submissionRef.current === submission;
 			const release = () => {

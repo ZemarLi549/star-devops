@@ -1,7 +1,7 @@
 {
   "id": "cmdb",
-  "name": "CMDB 智能查询（:9070，含 SSE 对话）",
-  "desc": "CMDB 智能查询（:9070，含 SSE 对话）",
+  "name": "CMDB 智能查询（:9070，含 SSE 对话）（上游来自 Nacos 发现）",
+  "desc": "CMDB 智能查询（:9070，含 SSE 对话）（网关统一认证：本地验签 + Redis 注销态）；上游由 Nacos 服务发现提供：cps-cmdb-service（原静态节点 {'host.docker.internal:9070': 1}）",
   "uri": "/api/cmdb/*",
   "methods": [
     "GET",
@@ -16,15 +16,18 @@
     "type": "roundrobin",
     "scheme": "http",
     "pass_host": "rewrite",
-    "nodes": {
-      "host.docker.internal:9070": 1
-    },
     "timeout": {
       "connect": 2,
       "send": 300,
       "read": 300
     },
-    "upstream_host": "host.docker.internal"
+    "upstream_host": "host.docker.internal",
+    "discovery_type": "nacos",
+    "service_name": "cps-cmdb-service",
+    "discovery_args": {
+      "namespace_id": "st-observable",
+      "group_name": "DEFAULT_GROUP"
+    }
   },
   "plugins": {
     "limit-count": {
@@ -43,6 +46,11 @@
       "rejected_code": 503,
       "key": "remote_addr",
       "key_type": "var"
+    },
+    "cmdb-auth": {
+      "redis_host": "host.docker.internal",
+      "redis_port": 6379,
+      "redis_password": "zemarli_549"
     }
   }
 }

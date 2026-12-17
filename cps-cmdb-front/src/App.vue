@@ -5,19 +5,6 @@
         <span class="title-text">CMDB 智能查询</span>
         <span class="title-sub">资源查询 · 拓扑下钻 · 个人/部门统计</span>
       </div>
-      <el-select
-        v-model="activeWorkspace"
-        class="ws-select"
-        placeholder="选择空间"
-        @change="reloadAll"
-      >
-        <el-option
-          v-for="w in workspaceList"
-          :key="w.workSpaceId"
-          :label="w.workSpaceName"
-          :value="w.workSpaceId"
-        />
-      </el-select>
     </div>
 
     <!--
@@ -119,7 +106,7 @@
               <div class="panel dept-tree-panel">
                 <div class="panel-title">部门（按层级路径聚合，含子部门）</div>
                 <el-tree
-                  :data="deptTree"
+                  :data="deptTreeData"
                   :props="{ label: 'deptName', children: 'child' }"
                   node-key="deptId"
                   highlight-current
@@ -174,11 +161,11 @@
 
       <!-- ============ 资源查询 + 拓扑 ============ -->
       <section v-show="isPage('resource')" class="cmdb-section">
-        <div v-loading="loading.resource" class="pane">
+        <div v-loading="loading.resource" class="pane solid">
           <div class="filter-bar">
             <el-select v-model="query.typeCode" placeholder="资源类型" clearable class="w180">
               <el-option
-                v-for="t in ciTypes"
+                v-for="t in ciTypesData"
                 :key="t.type_code"
                 :label="t.type_name"
                 :value="t.type_code"
@@ -215,8 +202,8 @@
             <el-table-column prop="type_name" label="类型" width="100" />
             <el-table-column prop="status" label="状态" width="90">
               <template #default="{ row }">
-                <el-tag :type="row.status === 'online' ? 'success' : 'info'" size="small">
-                  {{ row.status === 'online' ? '在线' : '离线' }}
+                <el-tag :type="statusTagType(row.status)" size="small" effect="light">
+                  {{ statusText(row.status) }}
                 </el-tag>
               </template>
             </el-table-column>
@@ -242,7 +229,7 @@
 
       <!-- ============ 应用拓扑（整个应用一张图） ============ -->
       <section v-show="isPage('topo')" class="cmdb-section">
-        <div class="pane">
+        <div class="pane solid">
           <div class="filter-bar">
             <el-select
               v-model="topoAppId"
@@ -265,8 +252,12 @@
           <div v-loading="loading.topo" ref="appTopoChartRef" class="app-topo-chart"></div>
 
           <div class="topo-legend">
-            <span v-for="t in ciTypes" :key="t.type_code" class="legend-item">
-              <i class="dot" :style="{ background: typeColor(t.type_code) }"></i>{{ t.type_name }}
+            <span v-for="t in ciTypesData" :key="t.type_code" class="legend-item">
+              <img
+                class="legend-icon"
+                :src="iconDataUrl(t.type_code, typeColor(t.type_code))"
+                :alt="t.type_name"
+              />{{ t.type_name }}
             </span>
           </div>
         </div>
@@ -275,11 +266,33 @@
     </div>
 
     <!-- ============ 资源详情 ============ -->
-    <el-drawer v-model="detailVisible" size="640px" :title="detail.ci_name || '资源详情'">
-      <el-descriptions :column="2" border size="small">
-        <el-descriptions-item label="编码">{{ detail.ci_code }}</el-descriptions-item>
-        <el-descriptions-item label="类型">{{ detail.type_name }}</el-descriptions-item>
-        <el-descriptions-item label="状态">{{ detail.status }}</el-descriptions-item>
+    <el-drawer v-model="detailVisible" size="640px" class="cmdb-drawer">
+      <!-- 头部：类型图标 + 名称 + 状态标签（原来看不到资源类型，一眼看不出是什么） -->
+      <template #header>
+        <div class="detail-head">
+          <span class="detail-head-icon">
+            <img :src="iconDataUrl(detail.type_code, typeColor(detail.type_code))" :alt="detail.type_name" />
+          </span>
+          <span class="detail-head-name">{{ detail.ci_name || '资源详情' }}</span>
+          <el-tag :type="statusTagType(detail.status)" size="small" effect="light">
+            {{ statusText(detail.status) }}
+          </el-tag>
+        </div>
+      </template>
+
+      <div class="detail-meta">
+        <span class="detail-meta-type">{{ detail.type_name || '-' }}</span>
+        <span class="detail-meta-code">{{ detail.ci_code || '-' }}</span>
+      </div>
+
+      <el-descriptions :column="2" border size="small" class="detail-desc">
+        <el-descriptions-item label="编码">{{ detail.ci_code || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="类型">{{ detail.type_name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="statusTagType(detail.status)" size="small" effect="light">
+            {{ statusText(detail.status) }}
+          </el-tag>
+        </el-descriptions-item>
         <el-descriptions-item label="IP">{{ detail.ip || '-' }}</el-descriptions-item>
         <el-descriptions-item label="主岗">{{ detail.maintainer_a || '-' }}</el-descriptions-item>
         <el-descriptions-item label="备岗">{{ detail.maintainer_b || '-' }}</el-descriptions-item>
@@ -290,11 +303,11 @@
         </el-descriptions-item>
       </el-descriptions>
 
-      <div class="panel mt16">
+      <div class="panel mt16 detail-rel">
         <div class="panel-title">关联资源</div>
-        <el-table :data="detail.relations || []" size="small">
+        <el-table :data="detail.relations || []" size="small" :show-header="(detail.relations || []).length > 0">
           <el-table-column prop="rel_name" label="关系" width="130" />
-          <el-table-column prop="to_ci_name" label="目标资源" />
+          <el-table-column prop="to_ci_name" label="目标资源" show-overflow-tooltip />
           <el-table-column prop="to_type_name" label="类型" width="100" />
           <el-table-column prop="to_maintainer_a" label="主岗" width="110" />
         </el-table>
@@ -310,9 +323,11 @@ import { useRoute, useRouter } from "vue-router";
 import { qiankunWindow } from "vite-plugin-qiankun/dist/helper";
 import { OfficeBuilding, Search, Share, User } from "@element-plus/icons-vue";
 import * as echarts from "echarts";
-import { createMeta2d, Mode, type Meta2d } from "@meta2d/core";
+import { iconDataUrl, nodeCardDataUrl, NODE_W, NODE_H } from "./icons";
 import {
-  ciTypes, deptTree, ciList, ciDetail, ciRelations, appTopo, appList,
+  // 注意：这里给 API 函数起别名，避免和下面的本地 ref 同名（同名会互相遮蔽）
+  ciTypes as ciTypesApi, deptTree as deptTreeApi,
+  ciList, ciDetail, ciRelations, appTopo, appList,
   statMy, statDept, search,
 } from "./api";
 import { ElMessage } from "element-plus";
@@ -353,9 +368,12 @@ const goPlatform = () => {
   // 必须带结尾斜杠：nginx 的 location 是 /ai-platform/，写成 /ai-platform 会 404
   window.open(window.location.origin + "/ai-platform/?skill=cmdb-resource-query", "_blank");
 };
-const activeWorkspace = ref<number | undefined>(undefined);
-const workspaceList = ref<any[]>([]);
-
+/**
+ * 工作空间：以前页头右边有个「选择空间」下拉，但它**从来没被赋值过**
+ * （workspaceList 一直是空数组 → 下拉里一条选项都没有 → 是个纯摆设）。
+ * 真正的工作空间来自宿主的登录态：api.ts 读 localStorage.userinfo 的
+ * workspace_id，塞进 Workspace-Id 请求头。所以这里直接去掉了。
+ */
 const loading = reactive({ my: false, dept: false, resource: false, topo: false });
 
 // ---------------- 个人大盘 ----------------
@@ -364,14 +382,14 @@ const myChartRef = ref<HTMLElement>();
 let myChart: any;
 
 // ---------------- 部门大盘 ----------------
-const deptTree = ref<any[]>([]);
+const deptTreeData = ref<any[]>([]);
 const flatDepts = ref<any[]>([]);
 const deptStat = ref<any>({ items: [], subDepts: [] });
 const deptChartRef = ref<HTMLElement>();
 let deptChart: any;
 
 // ---------------- 资源查询 ----------------
-const ciTypes = ref<any[]>([]);
+const ciTypesData = ref<any[]>([]);
 const resources = ref<any[]>([]);
 const resourceTotal = ref(0);
 const query = reactive({
@@ -390,8 +408,8 @@ const apps = ref<any[]>([]);
 const topoAppId = ref<number | undefined>(undefined);
 const topoHint = ref("");
 const appTopoChartRef = ref<HTMLElement>();
-let appTopoChart: Meta2d | null = null;
-let appTopoReady = false;
+/** 应用拓扑图（ECharts graph 实例） */
+let topoChart: any = null;
 
 const TYPE_COLORS: Record<string, string> = {
   APP: "#5470c6",
@@ -403,6 +421,21 @@ const TYPE_COLORS: Record<string, string> = {
 };
 function typeColor(code: string) {
   return TYPE_COLORS[code] || "#999";
+}
+
+/** 状态文案（库里存的是 online/offline，界面上要中文） */
+function statusText(s?: string): string {
+  if (!s) return "-";
+  if (s === "online") return "在线";
+  if (s === "offline") return "离线";
+  return s;
+}
+
+/** 状态标签配色 */
+function statusTagType(s?: string): "success" | "info" | "warning" {
+  if (s === "online") return "success";
+  if (s === "offline") return "info";
+  return "warning";
 }
 
 function flattenDepts(nodes: any[], out: any[] = []) {
@@ -461,9 +494,9 @@ function renderMyChart() {
 }
 
 async function loadDeptTree() {
-  const res: any = await deptTree();
-  deptTree.value = res || [];
-  flatDepts.value = flattenDepts(deptTree.value);
+  const res: any = await deptTreeApi();
+  deptTreeData.value = res || [];
+  flatDepts.value = flattenDepts(deptTreeData.value);
 }
 
 async function loadDeptStat(deptId?: number) {
@@ -581,25 +614,34 @@ async function loadAppTopo() {
 
 /**
  * 分层渲染：应用在最左，往右依次是 数据库/中间件/负载均衡 → 虚拟机 → 物理机。
- * 用 meta2d 画（固定坐标，不用力导向，视觉上稳定好看）。
+ *
+ * 用 **ECharts graph** 画（固定坐标，不用力导向，视觉上稳定）：
+ * - 节点 = 一张 SVG 卡片（白底圆角 + 类型色图标 + 名称 + 类型名），
+ *   整张当 symbol 画 → 图标和文字排版完全可控，比「矩形 + 居中白字」清楚得多；
+ * - 每种资源类型一套图标，光靠颜色分不出来的时候还能靠形状；
+ * - 悬停出详情 tooltip，点节点直接开资源详情抽屉。
  */
 async function renderAppTopo(nodes: any[], edges: any[]) {
   const container = appTopoChartRef.value;
   if (!container) return;
-  const m2d = await ensureMeta2d(container);
-  m2d.open(buildTopoData(nodes, edges, container));
-  // open 是分批加载的，等全部图元进场再缩放，否则会漏画 + 视口没对齐
-  await m2d.whenLoaded();
-  // 主题要在 open 之后再切：open 会按 data 重置画布背景
-  m2d.setTheme("light");
+  const layout = buildTopoLayout(nodes);
+  if (!topoChart) {
+    topoChart = echarts.init(container, undefined, { renderer: "canvas" });
+    topoChart.on("click", (p: any) => {
+      if (p?.dataType === "node" && p?.data?.ci_id) {
+        onResourceClick({ ci_id: p.data.ci_id });
+      }
+    });
+  }
+  topoChart.setOption(buildTopoOption(layout, edges), true);
+  topoChart.resize();
 }
 
-/** 组装 meta2d 图纸：节点是矩形，连线是带箭头的折线。 */
-function buildTopoData(nodes: any[], edges: any[], container?: HTMLElement) {
-  const LAYER_W = 250;
-  const NODE_W = 170;
-  const NODE_H = 56;
-  const ROW_H = 92;
+/** 按 depth 分层算坐标（应用在最左，逐层向右） */
+function buildTopoLayout(nodes: any[]) {
+  const LAYER_W = 232;
+  const ROW_H = 96;
+  const MARGIN = 24;
 
   const layers = new Map<number, any[]>();
   for (const n of nodes) {
@@ -609,118 +651,141 @@ function buildTopoData(nodes: any[], edges: any[], container?: HTMLElement) {
   }
   const layerKeys = [...layers.keys()].sort((a, b) => a - b);
 
-  const pos = new Map<number, { x: number; y: number }>();
-  const pens: any[] = [];
-  // 每列的高度先算出来，列内按列高垂直居中。
-  // 注意：坐标必须全部 >= 0 —— meta2d 的视口以 (0,0) 为原点，
-  // 负坐标的图元会被视口裁掉（表现为「节点不画、连线还在」）。
-  const MARGIN = 40;
+  // 每列高度先算出来，列内垂直居中
   const colHeights = layerKeys.map((depth) => {
     const n = layers.get(depth)!.length;
     return (n - 1) * ROW_H + NODE_H;
   });
   const maxHeight = Math.max(...colHeights, 0);
+
+  const pos = new Map<number, { x: number; y: number }>();
   layerKeys.forEach((depth, col) => {
     const colNodes = layers.get(depth)!;
     const top = MARGIN + (maxHeight - colHeights[col]) / 2;
     colNodes.forEach((n, row) => {
-      const x = col * LAYER_W + MARGIN;
-      const y = top + row * ROW_H;
-      pos.set(n.ci_id, { x, y });
-      pens.push({
-        id: `n${n.ci_id}`,
-        category: 0, // PenCategory.Node
-        type: "rectangle",
-        x,
-        y,
-        width: NODE_W,
-        height: NODE_H,
-        text: n.ci_name,
-        background: typeColor(n.type_code),
-        color: "#ffffff",
-        fontSize: 13,
-        stroke: "#ffffff",
-        strokeWidth: 1,
-        borderRadius: 8,
-        textAlign: "center",
-      });
+      pos.set(n.ci_id, { x: col * LAYER_W + MARGIN, y: top + row * ROW_H });
     });
   });
 
-  edges.forEach((e: any, i: number) => {
-    const a = pos.get(e.from);
-    const b = pos.get(e.to);
-    if (!a || !b) return;
-    const x1 = a.x + NODE_W;
-    const y1 = a.y + NODE_H / 2;
-    const x2 = b.x;
-    const y2 = b.y + NODE_H / 2;
-    pens.push({
-      id: `l${i}`,
-      category: 1, // PenCategory.Line
-      type: "line",
-      x: Math.min(x1, x2),
-      y: Math.min(y1, y2),
-      width: Math.abs(x2 - x1),
-      height: Math.abs(y2 - y1),
-      anchors: [
-        { x: x1, y: y1 },
-        { x: x2, y: y2 },
-      ],
-      text: e.rel_name || "",
-      fontSize: 11,
-      color: "#8a99ad",
-      stroke: "#b6c2d1",
-      lineWidth: 1.4,
-      toArrow: "triangle",
-      toArrowSize: 8,
-    });
-  });
-
-  // 自己算视口：fitView 在图元分批进场时容易算错（画布边缘的节点会被切掉）。
-  // meta2d 的坐标换算：屏幕坐标 = 逻辑坐标 * scale + x/y
-  const cols = layerKeys.length;
-  const contentW = (cols - 1) * LAYER_W + NODE_W + MARGIN * 2;
-  const contentH = maxHeight + MARGIN * 2;
-  const cw = container?.clientWidth || 1200;
-  const ch = container?.clientHeight || 560;
-  const scale = Math.max(0.2, Math.min(cw / contentW, ch / contentH, 1.1));
-  const viewX = (cw - contentW * scale) / 2 - MARGIN * scale;
-  const viewY = (ch - contentH * scale) / 2 - MARGIN * scale;
-
-  return { pens, background: "#fbfcfe", x: viewX, y: viewY, scale };
+  return { nodes, layerKeys, pos, maxHeight, MARGIN };
 }
 
-/** 创建 meta2d 实例（自定义元素只注册一次） */
-async function ensureMeta2d(container: HTMLElement): Promise<Meta2d> {
-  if (appTopoChart && appTopoReady) return appTopoChart;
-  try {
-    createMeta2d();
-  } catch (e) {
-    /* 自定义元素已注册 */
-  }
-  container.innerHTML = "<le5le-meta2d></le5le-meta2d>";
-  const el = container.querySelector("le5le-meta2d") as Meta2d;
-  appTopoChart = el;
-  await el.ready;
-  el.setMode(Mode.Edit);
-  // 浅色主题：内置的 light 主题要先注册再切，否则会回退到 dark
-  el.registerTheme("light", {
-    color: "#222222",
-    background: "#ffffff",
-    parentBackground: "#f0f1f2",
-    ruleColor: "#c8d0e1",
-    ruleOptions: { background: "#f7f8fa", textColor: "#c8d0e1" },
-  } as any);
-  el.setTheme("light");
-  appTopoReady = true;
-  return el;
+/** 组装 ECharts graph 配置 */
+function buildTopoOption(layout: any, edges: any[]) {
+  const { nodes, pos } = layout;
+
+  const data = nodes.map((n: any) => {
+    const color = typeColor(n.type_code);
+    const p = pos.get(n.ci_id) || { x: 0, y: 0 };
+    return {
+      id: String(n.ci_id),
+      name: n.ci_name,
+      ci_id: n.ci_id,
+      type_code: n.type_code,
+      type_name: n.type_name || "",
+      status: n.status || "",
+      ip: n.ip || "",
+      maintainer: n.maintainer_a || "",
+      x: p.x + NODE_W / 2,
+      y: p.y + NODE_H / 2,
+      symbol: "image://" + nodeCardDataUrl({
+        name: n.ci_name || "",
+        typeName: n.type_name || "",
+        typeCode: n.type_code,
+        color,
+      }),
+      symbolSize: [NODE_W, NODE_H],
+      symbolOffset: [0, 0],
+    };
+  });
+
+  const links = edges
+    .map((e: any, i: number) => {
+      const a = pos.get(e.from);
+      const b = pos.get(e.to);
+      if (!a || !b) return null;
+      return {
+        id: `l${i}`,
+        source: String(e.from),
+        target: String(e.to),
+        rel_name: e.rel_name || "",
+      };
+    })
+    .filter(Boolean);
+
+  return {
+    backgroundColor: "transparent",
+    animation: true,
+    animationDuration: 420,
+    animationEasingUpdate: "quinticInOut",
+    tooltip: {
+      trigger: "item",
+      backgroundColor: "rgba(28,36,50,0.92)",
+      borderWidth: 0,
+      padding: [8, 12],
+      textStyle: { color: "#fff", fontSize: 12 },
+      formatter: (p: any) => {
+        if (p.dataType === "edge") {
+          return `${p.data.rel_name || "关联"}`;
+        }
+        const d = p.data || {};
+        const rows = [
+          `<div style="font-weight:600;margin-bottom:4px">${d.name || ""}</div>`,
+          `<div style="opacity:.75">类型：${d.type_name || "-"}</div>`,
+        ];
+        if (d.ip) rows.push(`<div style="opacity:.75">IP：${d.ip}</div>`);
+        if (d.status) rows.push(`<div style="opacity:.75">状态：${d.status}</div>`);
+        if (d.maintainer) rows.push(`<div style="opacity:.75">主岗：${d.maintainer}</div>`);
+        return rows.join("");
+      },
+    },
+    series: [
+      {
+        type: "graph",
+        layout: "none",
+        roam: true,
+        // 连线画在节点下面
+        z: 1,
+        data,
+        links,
+        edgeSymbol: ["none", "arrow"],
+        edgeSymbolSize: 8,
+        lineStyle: {
+          color: "#c2cede",
+          width: 1.4,
+          curveness: 0.08,
+          opacity: 0.9,
+        },
+        edgeLabel: {
+          show: true,
+          formatter: (p: any) => p.data?.rel_name || "",
+          fontSize: 11,
+          color: "#8a99ad",
+          backgroundColor: "rgba(251,252,254,0.85)",
+          padding: [2, 4],
+          borderRadius: 3,
+        },
+        emphasis: {
+          focus: "adjacency",
+          lineStyle: { width: 2, color: "#8fb0e8" },
+          edgeLabel: { show: true, color: "#4b6ea8" },
+        },
+        blur: {
+          itemStyle: { opacity: 0.35 },
+          lineStyle: { opacity: 0.15 },
+          edgeLabel: { opacity: 0 },
+        },
+        label: { show: false },
+        lineStyle_extra: undefined,
+      },
+    ],
+  };
 }
 
 async function onPageChange(name: string) {
   if (name === "my") loadMyStat();
   if (name === "dept") {
-    if (!deptTree.value.length) await loadDeptTree();
+    if (!deptTreeData.value.length) await loadDeptTree();
     loadDeptStat();
   }
   if (name === "resource") loadResources();
@@ -752,13 +817,14 @@ async function reloadAll() {
 function onResize() {
   myChart?.resize();
   deptChart?.resize();
+  topoChart?.resize();
 }
 
 onMounted(async () => {
   window.addEventListener("resize", onResize);
   try {
-    const res: any = await ciTypes();
-    ciTypes.value = res || [];
+    const res: any = await ciTypesApi();
+    ciTypesData.value = res || [];
   } catch (e) {
     console.log(e);
   }
@@ -771,6 +837,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("resize", onResize);
   myChart?.dispose();
   deptChart?.dispose();
+  topoChart?.dispose();
+  topoChart = null;
 });
 </script>
 
@@ -837,7 +905,8 @@ onBeforeUnmount(() => {
   padding: 16px 20px;
   height: 100%;
   overflow: auto;
-  background: #f5f7fa;
+  /* 画布：和 AI 能力平台同一个色，两个子应用看起来是一套 */
+  background: #f2f5fa;
 
   .page-header {
     display: flex;
@@ -871,16 +940,39 @@ onBeforeUnmount(() => {
     min-height: 420px;
   }
 
+  /* 直接铺内容的页面（资源查询 / 应用拓扑）：给一张白卡片，
+     和另外两页的 .panel 是同一套视觉语言 */
+  .pane.solid {
+    background: #fff;
+    border: 1px solid #e3e9f2;
+    border-radius: 12px;
+    padding: 16px;
+    box-shadow: 0 1px 2px rgba(24, 25, 28, 0.04), 0 12px 32px -24px rgba(24, 25, 28, 0.22);
+  }
+
+  .pane.solid .app-topo-chart {
+    border: none;
+    border-radius: 10px;
+  }
+
   .mt16 {
     margin-top: 16px;
   }
 
   .stat-card {
     background: #fff;
-    border-radius: 4px;
+    border: 1px solid #e3e9f2;
+    border-radius: 12px;
     padding: 18px 20px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
-    height: 100%;
+    box-shadow: 0 1px 2px rgba(24, 25, 28, 0.04), 0 12px 32px -24px rgba(24, 25, 28, 0.22);
+    /* 原来写 height:100% 想让四张卡等高，但百分比高度在「父高不确定」时
+       会把卡片撑出一截空白，底部还跟下一行贴太近。
+       四张卡内容结构一样，去掉后自然等高。 */
+    transition: box-shadow 0.18s, transform 0.18s;
+
+    &:hover {
+      box-shadow: 0 2px 4px rgba(24, 25, 28, 0.05), 0 16px 36px -24px rgba(24, 25, 28, 0.28);
+    }
 
     .stat-label {
       font-size: 13px;
@@ -914,9 +1006,10 @@ onBeforeUnmount(() => {
 
   .panel {
     background: #fff;
-    border-radius: 4px;
+    border: 1px solid #e3e9f2;
+    border-radius: 12px;
     padding: 16px;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
+    box-shadow: 0 1px 2px rgba(24, 25, 28, 0.04), 0 12px 32px -24px rgba(24, 25, 28, 0.22);
     height: 100%;
 
     .panel-title {
@@ -944,8 +1037,9 @@ onBeforeUnmount(() => {
     height: 560px;
     width: 100%;
     background: #fbfcfe;
-    border: 1px solid #e6ebf2;
-    border-radius: 8px;
+    border: 1px solid #e3e9f2;
+    border-radius: 12px;
+    overflow: hidden;
   }
 
   .topo-legend {
@@ -962,11 +1056,11 @@ onBeforeUnmount(() => {
       align-items: center;
       gap: 4px;
 
-      .dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 2px;
+      .legend-icon {
+        width: 16px;
+        height: 16px;
         display: inline-block;
+        flex: 0 0 auto;
       }
     }
   }
@@ -993,6 +1087,11 @@ onBeforeUnmount(() => {
     .w240 {
       width: 240px;
     }
+    /* 拓扑页的「选择应用」用的是 w260，之前漏了这条规则，
+       el-select 拿不到宽度 → 宽度塌成内容宽，看起来就是「样式有问题」。 */
+    .w260 {
+      width: 260px;
+    }
 
     .total-hint {
       font-size: 12px;
@@ -1007,6 +1106,79 @@ onBeforeUnmount(() => {
     justify-content: flex-end;
   }
 
+  /* 表格：表头浅灰、行分隔线淡一点，跟卡片是一套 */
+  .el-table {
+    --el-table-border-color: #edf1f7;
+    --el-table-header-bg-color: #f7f9fc;
+    --el-table-header-text-color: #5b6472;
+    --el-table-row-hover-bg-color: #f5f8fd;
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  /* ---------- 资源详情抽屉 ---------- */
+  .detail-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+
+    .detail-head-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: #f2f5fa;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex: 0 0 auto;
+
+      img {
+        width: 18px;
+        height: 18px;
+      }
+    }
+
+    .detail-head-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: #262626;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+
+  .detail-meta {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -4px 0 14px;
+
+    .detail-meta-type {
+      font-size: 12px;
+      color: #5b6472;
+      background: #f2f5fa;
+      border-radius: 6px;
+      padding: 2px 8px;
+    }
+
+    .detail-meta-code {
+      font-size: 12px;
+      color: #98a4b3;
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    }
+  }
+
+  .detail-desc {
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .detail-rel {
+    height: auto;
+  }
+
   .tree-node {
     .tree-count {
       font-style: normal;
@@ -1018,9 +1190,18 @@ onBeforeUnmount(() => {
 
   .attr-json {
     margin: 0;
+    max-height: 220px;
+    overflow: auto;
+    padding: 10px 12px;
     font-size: 12px;
+    line-height: 1.6;
     white-space: pre-wrap;
     word-break: break-all;
+    background: #f7f9fc;
+    border: 1px solid #edf1f7;
+    border-radius: 8px;
+    font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    color: #41454b;
   }
 }
 </style>

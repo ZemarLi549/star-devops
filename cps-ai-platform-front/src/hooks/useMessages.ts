@@ -29,6 +29,7 @@ import {
 } from '@/hooks/useChatQueue';
 import { sessionSearchKey } from '@/hooks/useSessions';
 import { useTranslation } from '@/i18n/useI18n';
+import { uuid4 } from '@/lib/uuid';
 import { ASK_USER_TOOL_NAME, formatAskUserOutput, parseAskUserResult } from '@/lib/ask-user';
 import type { ClientExternalToolResult } from '@/lib/client-external-tools';
 import { appendMessageEvent, audioDeltaUrl } from '@/lib/message-events';
@@ -892,7 +893,7 @@ export function useMessages(
 				scheduleUpdate();
 			}
 			const optimisticId = addOptimistic(userMsg, showInConversationImmediately);
-			const requestId = observer ? undefined : crypto.randomUUID();
+			const requestId = observer ? undefined : uuid4();
 			const postController = requestId ? new AbortController() : undefined;
 			const startReceipt = requestId
 				? new Promise<string | null>((resolve) => {
@@ -931,7 +932,7 @@ export function useMessages(
 				observer?.accepted(queueId);
 				if (activeSessionRef.current === session) onSendAccepted?.();
 			} catch (e) {
-				if (activeSessionRef.current !== session) {
+					if (activeSessionRef.current !== session) {
 					if (!observer) {
 						const key =
 							source === 'continue'
@@ -1007,7 +1008,7 @@ export function useMessages(
 
 			const event: UserConfirmResultEvent = {
 				type: EventType.USER_CONFIRM_RESULT,
-				id: crypto.randomUUID(),
+				id: uuid4(),
 				created_at: new Date().toISOString(),
 				reply_id: replyId,
 				confirm_results: [
@@ -1151,7 +1152,7 @@ export function useMessages(
 				output: [
 					{
 						type: 'text',
-						id: crypto.randomUUID(),
+						id: uuid4(),
 						text: nativeResult
 							? formatAskUserOutput(nativeResult)
 							: typeof result === 'string'
@@ -1168,7 +1169,7 @@ export function useMessages(
 			};
 			const event: ExternalExecutionResultEvent = {
 				type: EventType.EXTERNAL_EXECUTION_RESULT,
-				id: crypto.randomUUID(),
+				id: uuid4(),
 				created_at: createdAt,
 				reply_id: replyId,
 				execution_results: [toolResult],
@@ -1248,7 +1249,7 @@ export function useMessages(
 
 			const event: UserConfirmResultEvent = {
 				type: EventType.USER_CONFIRM_RESULT,
-				id: crypto.randomUUID(),
+				id: uuid4(),
 				created_at: new Date().toISOString(),
 				reply_id: entry.reply_id, // worker's reply_id; backend maps it
 				confirm_results: [

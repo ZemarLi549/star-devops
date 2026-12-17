@@ -40,6 +40,7 @@ start() {
   fi
   stop
   docker run -itd --name "$CONTAINER" \
+    --restart unless-stopped \
     -p 8848:8848 -p 9848:9848 -p "${CONSOLE_PORT}:8080" \
     -v "$PLUGINS_DIR":/home/nacos/plugins \
     -e MODE=standalone \

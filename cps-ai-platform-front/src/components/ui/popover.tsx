@@ -1,3 +1,4 @@
+import { getPortalContainer } from '@/lib/portal-container';
 import * as React from 'react';
 import { Popover as PopoverPrimitive } from 'radix-ui';
 
@@ -18,7 +19,7 @@ function PopoverContent({
 	...props
 }: React.ComponentProps<typeof PopoverPrimitive.Content>) {
 	return (
-		<PopoverPrimitive.Portal>
+		<PopoverPrimitive.Portal container={getPortalContainer()}>
 			<PopoverPrimitive.Content
 				data-slot="popover-content"
 				align={align}

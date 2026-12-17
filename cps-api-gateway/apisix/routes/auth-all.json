@@ -1,7 +1,7 @@
 {
   "id": "auth-all",
-  "name": "统一登录/权限（auth-all :9004）",
-  "desc": "统一登录/权限（auth-all :9004）",
+  "name": "统一登录/权限（auth-all :9004）（上游来自 Nacos 发现）",
+  "desc": "统一登录/权限（auth-all :9004）（除免登录接口外走网关统一认证）；上游由 Nacos 服务发现提供：auth（原静态节点 {'host.docker.internal:9004': 1}）",
   "uri": "/auth/*",
   "methods": [
     "GET",
@@ -16,15 +16,18 @@
     "type": "roundrobin",
     "scheme": "http",
     "pass_host": "rewrite",
-    "nodes": {
-      "host.docker.internal:9004": 1
-    },
     "timeout": {
       "connect": 2,
       "send": 10,
       "read": 6
     },
-    "upstream_host": "host.docker.internal"
+    "upstream_host": "host.docker.internal",
+    "discovery_type": "nacos",
+    "service_name": "auth",
+    "discovery_args": {
+      "namespace_id": "st-observable",
+      "group_name": "DEFAULT_GROUP"
+    }
   },
   "plugins": {
     "limit-count": {
@@ -43,6 +46,12 @@
       "rejected_code": 503,
       "key": "remote_addr",
       "key_type": "var"
+    },
+    "cmdb-auth": {
+      "skip_paths": "/auth/login|/auth/loginMode|/auth/loginInfo|/auth/captcha|/auth/refreshToken",
+      "redis_host": "host.docker.internal",
+      "redis_port": 6379,
+      "redis_password": "zemarli_549"
     }
   }
 }

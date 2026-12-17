@@ -1,3 +1,4 @@
+import { uuid4 } from '@/lib/uuid';
 import type { ContentBlock, Msg, TextBlock } from '@agentscope-ai/agentscope/message';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -211,7 +212,7 @@ export function useChatQueue(
 
 	const addOptimistic = useCallback(
 		(message: Msg, shownInConversation: boolean): string => {
-			const optimisticId = `${OPTIMISTIC_ITEM_PREFIX}${crypto.randomUUID()}`;
+			const optimisticId = `${OPTIMISTIC_ITEM_PREFIX}${uuid4()}`;
 			localInputs.current.set(message.id, {
 				message,
 				optimisticId,
@@ -332,7 +333,7 @@ export function useChatQueue(
 			if (!replacedText) {
 				const now = new Date().toISOString();
 				const textBlock: TextBlock = {
-					id: crypto.randomUUID(),
+					id: uuid4(),
 					type: 'text',
 					text,
 					created_at: now,

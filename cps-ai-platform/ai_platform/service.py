@@ -824,6 +824,15 @@ def main():
     app = make_app()
     port = int(os.environ.get("SERVER_PORT", conf.get("server", {}).get("port", 9073)))
     app.listen(port, address=conf.get("server", {}).get("host", "0.0.0.0"))
+    print("配置来源：%s" % ("Nacos 配置中心" if cfg.config_source() == "nacos" else "本地文件"))
+
+    # 注册到 Nacos（注册中心）：APISIX 网关后续可用 discovery_type=nacos 做上游发现
+    nacos_reg = None
+    try:
+        from ai_platform import nacos_client
+        nacos_reg = nacos_client.register_current_service(port)
+    except Exception as e:
+        print("Nacos 注册跳过（不影响主服务）: %s" % e)
 
     # 启动时物化一次工作区（技能 / MCP 配置 / 领域知识）
     try:
@@ -863,7 +872,14 @@ def main():
         print("模型注册跳过: %s" % e)
 
     print("cps-ai-platform listening on %s" % port)
-    tornado.ioloop.IOLoop.current().start()
+    try:
+        tornado.ioloop.IOLoop.current().start()
+    finally:
+        if nacos_reg is not None:
+            try:
+                nacos_reg.stop()
+            except Exception:
+                pass
 
 
 if __name__ == "__main__":

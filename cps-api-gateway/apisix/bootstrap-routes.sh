@@ -16,6 +16,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROUTES_DIR="${ROUTES_DIR:-$SCRIPT_DIR/routes}"
 APISIX_ADMIN_URL="${APISIX_ADMIN_URL:-http://127.0.0.1:9180}"
 APISIX_ADMIN_KEY="${APISIX_ADMIN_KEY:-edd1c9f034335f136f87ad84b625c8f1}"
+export APISIX_ADMIN_URL APISIX_ADMIN_KEY
 
 if ! command -v curl >/dev/null 2>&1; then
   echo "curl is required" >&2
@@ -82,3 +83,42 @@ PY
 done
 
 echo "==> 完成，已下发 ${count} 条路由"
+
+# ---------------------------------------------------------------------
+# 清理「仓库里已经没有、但 etcd 里还留着」的旧路由
+#
+# 为什么必须清：路由是按 id 覆盖的，**改 id 不会删掉旧的那条**。
+# 比如 /api/ai/* 早期叫 ai-admin，后来改名 ai-governance —— 两条会同时存在，
+# 抢同一个 uri，可能命中了没接 Nacos 发现的那条。
+#
+# 仓库里的 routes/*.json 是唯一事实源，所以以它为准做差集清理。
+# ---------------------------------------------------------------------
+echo "==> 清理仓库中已不存在的旧路由"
+python3 - "$ROUTES_DIR" <<'PYCLEAN'
+import json, subprocess, sys, os
+routes_dir = sys.argv[1]
+admin_url = os.environ.get("APISIX_ADMIN_URL", "http://127.0.0.1:9180")
+admin_key = os.environ.get("APISIX_ADMIN_KEY", "")
+keep = set()
+for fn in os.listdir(routes_dir):
+    if fn.endswith(".json"):
+        try:
+            with open(os.path.join(routes_dir, fn), encoding="utf-8") as fh:
+                keep.add(json.load(fh)["id"])
+        except Exception as exc:
+            print("    跳过 %s：%s" % (fn, exc))
+out = subprocess.run(
+    ["curl", "-fsS", "-m", "10", "-H", "X-API-KEY: " + admin_key,
+     admin_url + "/apisix/admin/routes"], capture_output=True, text=True).stdout
+try:
+    rows = json.loads(out).get("list") or []
+except Exception:
+    rows = []
+for row in rows:
+    rid = (row.get("value") or {}).get("id")
+    if rid and rid not in keep:
+        print("    删除旧路由：%s" % rid)
+        subprocess.run(
+            ["curl", "-fsS", "-m", "10", "-X", "DELETE", "-H", "X-API-KEY: " + admin_key,
+             admin_url + "/apisix/admin/routes/" + rid], capture_output=True, text=True)
+PYCLEAN

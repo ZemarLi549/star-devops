@@ -40,14 +40,37 @@ svg.lucide {
 
 @custom-variant dark (&:is(.dark *));
 
-:root {
+/*
+ * 主题令牌（--border / --card / --popover / --canvas / --primary …）
+ *
+ * ⚠️ **必须同时给 :host**。
+ * qiankun 开了 strictStyleIsolation，子应用的 CSS 活在 **Shadow DOM** 里，
+ * 而影子树中 **:root 不匹配任何元素**（影子根不是元素）——
+ * 只写 :root 的话，这些变量在子应用里全是 undefined：
+ *   - bg-popover     → 计算值失效 → transparent  ⇒ 下拉框/弹窗透明
+ *   - border-border  → 同理                    ⇒ 分栏分割线消失
+ * :root 覆盖独立运行，:host 覆盖嵌在门户里的情况。
+ */
+:root,
+:host {
+	/* 应用可视区（宿主盒子）在浏览器视口里的位置与尺寸。
+	 * 弹窗/抽屉要按**应用区**定位，而不是按整个视口 ——
+	 * 嵌在门户里时应用区在顶栏（z-index 999）下面，
+	 * 按视口居中会把弹窗顶部顶进顶栏底下（标题被盖住）。
+	 * 运行时由 lib/portal-container.ts 的 syncViewportVars() 覆盖。 */
+	--app-top: 0px;
+	--app-left: 0px;
+	--app-w: 100vw;
+	--app-h: 100vh;
+
 	/* --text: #6b6375; */
 	/* --text-h: #08060d; */
 	/* --bg: #fff; */
 	--text: #6b6f76;
 	--text-h: #18191c;
-	--bg: #f4f5f6;
-	--border: oklch(0.922 0 0);
+	--bg: #eaeef4;
+	/* 分割线/描边：冷灰，既要能在白底上看清，又不能像边框一样生硬。 */
+	--border: #dde2ea;
 	/* --border: rgba(24, 25, 28, 0.06); */
 	--code-bg: #f4f3ec;
 	/* --accent: oklch(0.97 0 0); */
@@ -60,21 +83,20 @@ svg.lucide {
 	/*font: 18px/145% var(--sans);*/
 	/* letter-spacing: 0.18px; */
 	color-scheme: light;
-	color: var(--text);
-	background: var(--bg);
 	font-synthesis: none;
 	text-rendering: optimizeLegibility;
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 
-	@media (max-width: 1024px) {
-		font-size: 16px;
-	}
-
 	/* --foreground: oklch(0.145 0 0); */
 
 	--background: oklch(1 0 0);
 	--foreground: #18191c;
+
+	/* 画布：应用的最底层（门户内容区就是这个色，所以子应用和门户无缝）。
+	 * 三级色阶：画布 #eaeef4 < 会话列表 #f5f7f9 < 卡片 #ffffff，
+	 * 白卡片浮在画布上才立得住，分栏边界才看得见。 */
+	--canvas: #eaeef4;
 
 	--card: oklch(1 0 0);
 
@@ -84,10 +106,11 @@ svg.lucide {
 
 	--popover-foreground: oklch(0.145 0 0);
 
-	/* --primary: oklch(0.205 0 0); */
-	--primary: #18191c;
+	/* 主色与门户（element-plus 蓝）统一：子应用原本是近黑，
+	 * 嵌在门户里时同一个界面两种主色，很割裂。 */
+	--primary: #2563eb;
 
-	--primary-foreground: oklch(0.985 0 0);
+	--primary-foreground: #ffffff;
 
 	/* --secondary: oklch(0.97 0 0); */
 	--secondary: #f7f8f9;
@@ -120,11 +143,13 @@ svg.lucide {
 
 	--chart-5: oklch(0.269 0 0);
 
-	/* --radius: 0.625rem; */
+	/* 圆角刻度：--radius 是基准，下面按倍数派生。
+	 * 面板 22px（=radius*1.375）→ 卡片 16px → 输入框/按钮 10~12px。 */
 	--radius: 1rem;
 
 	/* --sidebar: oklch(0.985 0 0); */
-	--sidebar: rgba(255, 255, 255, 0.62);
+	/* 会话列表面板：介于画布与卡片之间的浅灰，和右侧白色聊天卡片拉开一档 */
+	--sidebar: #f5f7f9;
 
 	--sidebar-foreground: oklch(0.145 0 0);
 
@@ -151,11 +176,118 @@ svg.lucide {
 	--tab-shadow: 0 1px 2px rgba(24, 25, 28, 0.07);
 }
 
+/*
+ * Tailwind v4 的工具类默认值兜底。
+ *
+ * Tailwind 4 把 --tw-border-style / --tw-shadow-* / --tw-translate-* 这些
+ * 默认值放在 **`@property` 注册**里（@property --tw-border-style{...initial-value:solid}），
+ * 而 **`@property` 在 Shadow DOM 里是无效的** —— 自定义属性的注册表是 document 级的，
+ * 影子树里的 @property 会被忽略。
+ *
+ * 后果（实测）：影子树内 `--tw-border-style` 取不到值 →
+ *   .border{border-style:var(--tw-border-style)} 计算值失效 → border-style:none
+ *   ⇒ **全站所有描边（border / border-t / divide-x）静默消失**；
+ *   同样失效的还有 box-shadow / transform / ring / gradient。
+ *
+ * Tailwind 自己为「不支持 @property 的浏览器」准备了一份兜底（在 @supports 里），
+ * 但现代浏览器支持 @property → 那段兜底不生效 → 影子树里两边都落空。
+ * 所以这里手动把兜底值补上（等价于各 @property 的 initial-value）。
+ */
+:root,
+:host {
+	--tw-translate-x: 0;
+	--tw-translate-y: 0;
+	--tw-translate-z: 0;
+	--tw-rotate-x: initial;
+	--tw-rotate-y: initial;
+	--tw-rotate-z: initial;
+	--tw-skew-x: initial;
+	--tw-skew-y: initial;
+	--tw-scroll-snap-strictness: proximity;
+	--tw-space-y-reverse: 0;
+	--tw-space-x-reverse: 0;
+	--tw-divide-y-reverse: 0;
+	--tw-border-style: solid;
+	--tw-leading: initial;
+	--tw-font-weight: initial;
+	--tw-tracking: initial;
+	--tw-ordinal: initial;
+	--tw-slashed-zero: initial;
+	--tw-numeric-figure: initial;
+	--tw-numeric-spacing: initial;
+	--tw-numeric-fraction: initial;
+	--tw-shadow: 0 0 #0000;
+	--tw-shadow-color: initial;
+	--tw-shadow-alpha: 100%;
+	--tw-inset-shadow: 0 0 #0000;
+	--tw-inset-shadow-color: initial;
+	--tw-inset-shadow-alpha: 100%;
+	--tw-ring-color: initial;
+	--tw-ring-shadow: 0 0 #0000;
+	--tw-inset-ring-color: initial;
+	--tw-inset-ring-shadow: 0 0 #0000;
+	--tw-ring-inset: initial;
+	--tw-ring-offset-width: 0px;
+	--tw-ring-offset-color: #fff;
+	--tw-ring-offset-shadow: 0 0 #0000;
+	--tw-outline-style: solid;
+	--tw-blur: initial;
+	--tw-brightness: initial;
+	--tw-contrast: initial;
+	--tw-grayscale: initial;
+	--tw-hue-rotate: initial;
+	--tw-invert: initial;
+	--tw-opacity: initial;
+	--tw-saturate: initial;
+	--tw-sepia: initial;
+	--tw-drop-shadow: initial;
+	--tw-drop-shadow-color: initial;
+	--tw-drop-shadow-alpha: 100%;
+	--tw-drop-shadow-size: initial;
+	--tw-backdrop-blur: initial;
+	--tw-backdrop-brightness: initial;
+	--tw-backdrop-contrast: initial;
+	--tw-backdrop-grayscale: initial;
+	--tw-backdrop-hue-rotate: initial;
+	--tw-backdrop-invert: initial;
+	--tw-backdrop-opacity: initial;
+	--tw-backdrop-saturate: initial;
+	--tw-backdrop-sepia: initial;
+	--tw-duration: initial;
+	--tw-ease: initial;
+	--tw-content: '';
+	--tw-scale-x: 1;
+	--tw-scale-y: 1;
+	--tw-scale-z: 1;
+}
+
+/*
+ * 页面级底色。
+ * 独立运行：html/body 存在 → :root 生效。
+ * 嵌在门户：影子树里没有 html/body，:root 也不匹配 → 由 :host 承担。
+ */
+:root {
+	color: var(--text);
+	background: var(--bg);
+}
+
+:host {
+	color: var(--text);
+	background: var(--canvas);
+}
+
+@media (max-width: 1024px) {
+	:root,
+	:host {
+		font-size: 16px;
+	}
+}
+
 @theme inline {
 	--font-heading: var(--font-sans);
 	--font-sans: 'Geist Variable', sans-serif;
 	--font-mono: 'Geist Mono Variable', ui-monospace, monospace;
-	--color-canvas: var(--bg); /* → bg-canvas (app base; panels float on it) */
+	--color-canvas: var(--canvas); /* → bg-canvas（画布；面板浮在它上面） */
 	/* Menu-item inset, tied to the corner radius: a rounder item eats more
 	   horizontal room at the text's edge, so the padding has to grow with it. */
 	--spacing-menu-item: calc(var(--radius) * 0.625);
@@ -206,26 +338,36 @@ svg.lucide {
 	--shadow-tab: var(--tab-shadow); /* → shadow-tab (active tab) */
 }
 
-.dark {
+/*
+ * 深色令牌。
+ * `.dark` 落在**应用根节点**上（影子树内的 React 容器），
+ * `:host(.dark)` 兜底（万一有人把类加在宿主上）。
+ * 注意：子应用**不要**去改 documentElement 的 dark —— 那是门户自己的主题开关，
+ * 改了会把整个门户也切黑。
+ */
+.dark,
+:host(.dark) {
 	color-scheme: dark;
 	--text: #9ca3af;
-	--bg: #0c0d10;
-	--background: #16171d;
+	--bg: #0e1013;
+	/* 深色下同样是三级色阶：画布最深 → 面板 → 卡片最亮 */
+	--canvas: #0e1013;
+	--background: #1c1e24;
 	--foreground: oklch(0.985 0 0);
-	--card: #16171d;
+	--card: #1c1e24;
 	--card-foreground: oklch(0.985 0 0);
-	--popover: #16171d;
+	--popover: #1c1e24;
 	--popover-foreground: oklch(0.985 0 0);
 	--primary: oklch(0.922 0 0);
 	--primary-foreground: oklch(0.205 0 0);
-	--secondary: #1e2027;
+	--secondary: #212329;
 	--secondary-foreground: oklch(0.985 0 0);
-	--muted: #1e2027;
+	--muted: #212329;
 	--muted-foreground: oklch(0.708 0 0);
-	--accent: #1e2027;
+	--accent: #212329;
 	--accent-foreground: oklch(0.985 0 0);
 	--destructive: oklch(0.704 0.191 22.216);
-	--border: oklch(1 0 0 / 10%);
+	--border: oklch(1 0 0 / 13%);
 	--input: oklch(1 0 0 / 15%);
 	--ring: oklch(0.556 0 0);
 	--chart-1: oklch(0.87 0 0);
@@ -233,7 +375,7 @@ svg.lucide {
 	--chart-3: oklch(0.439 0 0);
 	--chart-4: oklch(0.371 0 0);
 	--chart-5: oklch(0.269 0 0);
-	--sidebar: rgba(22, 23, 29, 0.62);
+	--sidebar: #17191e;
 	--sidebar-foreground: oklch(0.985 0 0);
 	--sidebar-primary: oklch(0.488 0.243 264.376);
 	--sidebar-primary-foreground: oklch(0.985 0 0);
@@ -258,7 +400,39 @@ svg.lucide {
 	body {
 		@apply bg-canvas text-foreground;
 	}
-	html {
+	/* 影子树里没有 html，:host 才是根 —— 字体、底色都靠它 */
+	html,
+	:host {
 		@apply font-sans;
 	}
+}
+
+/* ---------------------------------------------------------------------------
+ * 嵌入门户（qiankun）时的高度约束
+ *
+ * onborda（新手引导）的 wrapper 默认是「内容高度」，
+ * 于是链条断了：
+ *   子应用 root(h-full=705) → onborda-wrapper(auto=内容高 1128) → 里面 h-full 变成 auto
+ * 结果内容比容器高 → 溢出 → 把**门户的滚动容器**一起带着滚，
+ * 页面看起来就是「被裁掉一半 / 滚到中间」。
+ *
+ * 给它一个确定高度（100%），整条链就回到容器高度。
+ * 独立访问时根容器是 h-screen，100% 同样等于视口高度，不影响。
+ * ------------------------------------------------------------------------- */
+/* onborda（新手引导）用 portal 把 UI 渲染到「容器根」，于是 shadow root 里
+ * 我们的 #root 和 onborda-wrapper 是**兄弟节点**；#root 其实是空的（React
+ * 渲染到了 portal 里），却照样占着高度 → 容器溢出 → 门户被带着滚。
+ *
+ * 处理：
+ *   ① 空的 #root 不占高度（:empty）
+ *   ② onborda 的 wrapper 补一个确定高度（100%），里面的 h-full 才有意义
+ */
+#root:empty {
+	display: none;
+}
+
+[data-name='onborda-wrapper'],
+[data-name='onborda-site'] {
+	height: 100%;
+	min-height: 0;
 }

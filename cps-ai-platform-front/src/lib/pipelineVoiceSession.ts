@@ -12,6 +12,7 @@ import { asrApi } from '@/api/asr';
 import { ApiError, type ApiScope } from '@/api/client';
 import type { InputResult } from '@/api/session';
 import type { ASRModelConfig } from '@/api/types';
+import { uuid4 } from '@/lib/uuid';
 import { BrowserRealtimeASRTransport } from '@/lib/browserRealtimeASRTransport';
 import { PipelineAudioPlayer } from '@/lib/pipelineAudioPlayer';
 
@@ -831,7 +832,7 @@ export class PipelineVoiceSession {
 							{
 								type: 'text',
 								text,
-								id: crypto.randomUUID(),
+								id: uuid4(),
 								created_at: new Date().toISOString(),
 							},
 						],

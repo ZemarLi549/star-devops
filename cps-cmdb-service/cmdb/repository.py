@@ -280,8 +280,12 @@ SELECT c.ci_id, c.type_code, t.type_name, c.ci_code, c.ci_name, c.status,
 
 
 def list_ci(conn, type_code=None, dept_id=None, keyword=None, maintainer=None,
-            page_no=1, page_size=20):
+            page_no=1, page_size=20, scope=None):
     where, params = ["1 = 1"], []
+    if scope is not None:
+        clause, sparams = _scope_where(scope, "c")
+        where.append(clause)
+        params += sparams
     if type_code:
         where.append("c.type_code = %s")
         params.append(type_code)
@@ -349,8 +353,9 @@ def _parse_json(value):
         return {}
 
 
-def get_ci_detail(conn, ci_id):
-    rows = _rows(conn, CI_SELECT + " WHERE c.ci_id = %s", [ci_id])
+def get_ci_detail(conn, ci_id, scope=None):
+    clause, sparams = _scope_where(scope, "c")
+    rows = _rows(conn, CI_SELECT + " WHERE c.ci_id = %s AND " + clause, [ci_id] + sparams)
     if not rows:
         return None
     detail = rows[0]
@@ -542,8 +547,9 @@ SELECT c.type_code, t.type_name, t.icon,
     }
 
 
-def stat_dept(conn, dept_id=None):
+def stat_dept(conn, dept_id=None, scope=None):
     """部门资源统计：按类型聚合 + 部门明细。"""
+    scope_clause, scope_params = _scope_where(scope, "c")
     if dept_id:
         dept_rows = _rows(conn, "SELECT dept_id, dept_name, dept_path, path_name, parent_id "
                                 "FROM ci_dept WHERE dept_id = %s", [dept_id])
@@ -562,12 +568,13 @@ def stat_dept(conn, dept_id=None):
 SELECT c.type_code, t.type_name, t.icon, COUNT(*) AS total_count
   FROM ci_resource c
   LEFT JOIN ci_type t ON t.type_code = c.type_code
- WHERE """ + scope + """
+ WHERE (""" + scope + """) AND (""" + scope_clause + """)
  GROUP BY c.type_code, t.type_name, t.icon, t.sort_num
  ORDER BY t.sort_num
-""", scope_params)
+""", scope_params + scope_params)
 
-    total_rows = _rows(conn, "SELECT COUNT(*) AS total FROM ci_resource c WHERE " + scope, scope_params)
+    total_rows = _rows(conn, "SELECT COUNT(*) AS total FROM ci_resource c WHERE (" + scope + ") AND ("
+                        + scope_clause + ")", scope_params + scope_params)
     total = int(total_rows[0]["total"]) if total_rows else 0
 
     sub_rows = _rows(conn, """
@@ -593,13 +600,14 @@ SELECT d.dept_id, d.dept_name, d.dept_path, d.path_name, COUNT(c.ci_id) AS total
     }
 
 
-def search_ci(conn, keyword):
+def search_ci(conn, keyword, scope=None):
     if not keyword:
         return []
+    clause, sparams = _scope_where(scope, "c")
     rows = _rows(conn, CI_SELECT + """
- WHERE c.ci_name LIKE %s OR c.ci_code LIKE %s OR c.ip LIKE %s
+ WHERE (c.ci_name LIKE %s OR c.ci_code LIKE %s OR c.ip LIKE %s) AND (""" + clause + """)
  ORDER BY c.type_code, c.ci_id
-""", ["%%%s%%" % keyword] * 3)
+""", ["%%%s%%" % keyword] * 3 + sparams)
     for r in rows:
         r["attr_data"] = _parse_json(r.get("attr_data"))
     return rows

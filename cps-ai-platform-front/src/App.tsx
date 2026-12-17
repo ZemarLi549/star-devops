@@ -16,6 +16,7 @@ import { useTranslation } from '@/i18n/useI18n';
 import { queryClient } from '@/lib/query-client';
 import { PLATFORM_DEFAULTS, ensurePlatformDefaults } from '@/lib/platform';
 import { ChannelPage } from '@/pages/channel';
+import { KnowledgePage } from '@/pages/knowledge';
 import { ChatPage } from '@/pages/chat';
 import { CredentialPage } from '@/pages/credential';
 import { SchedulePage } from '@/pages/schedule';
@@ -83,12 +84,18 @@ const router = createBrowserRouter([
 					{ path: '/mcp/:hubId', element: <MCPHubPage /> },
 					{ path: '/skill', element: <SkillHubPage /> },
 					{ path: '/skill/:hubId', element: <SkillHubPage /> },
-					{ path: '/knowledge', element: <KnowledgeDisabled /> },
-					{ path: '/knowledge/:kbId', element: <KnowledgeDisabled /> },
+					{ path: '/knowledge', element: <KnowledgePage /> },
+					{ path: '/knowledge/:kbId', element: <KnowledgePage /> },
 					{ path: '/voice-profile', element: <VoiceProfilePage /> },
 					{ path: '/grant', element: <GrantPage /> },
 					{ path: '/packages', element: <PackagesPage /> },
 					{ path: '/portal', element: <PortalPage /> },
+					{
+						// 兜底：直接打开 /ai-platform/index.html（浮窗 iframe 就用这个地址）时，
+						// 路径落在 basename 之外，会 404 —— 这里统一带回对话页。
+						path: '*',
+						element: <Navigate to="/chat" replace />,
+					},
 				],
 			},
 		],
