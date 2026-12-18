@@ -9,10 +9,10 @@ import org.apache.ibatis.annotations.Update;
 public interface SysMenuMapper extends MPJBaseMapper<SysMenuEntity> {
 
     // 插入前需要开启 IDENTITY_INSERT 权限
-    @Update("SET IDENTITY_INSERT sys_menu ON")
+    @Update("SET IDENTITY_INSERT auth_menu ON")
     void startIdentityInsert();
 
     // 插入后需要关闭 IDENTITY_INSERT 权限
-    @Update("SET IDENTITY_INSERT sys_menu OFF")
+    @Update("SET IDENTITY_INSERT auth_menu OFF")
     void endIdentityInsert();
 }

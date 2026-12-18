@@ -4,6 +4,7 @@ import cn.hutool.core.collection.CollectionUtil;
 import com.iflytek.itsc.auth.common.util.UserInfoContext;
 import com.iflytek.itsc.auth.resource.manager.common.constants.Constant;
 import com.iflytek.itsc.auth.resource.manager.domain.dto.MenuTreeDTO;
+import com.iflytek.itsc.auth.resource.manager.domain.dto.ResourceUserApi;
 import com.iflytek.itsc.auth.resource.manager.domain.dto.ResourceUserMenuDetail;
 import com.iflytek.itsc.auth.resource.manager.domain.entity.SysConfigEntity;
 import com.iflytek.itsc.auth.resource.manager.domain.entity.SysMenuEntity;
@@ -182,7 +183,10 @@ public class SysMenuBuilder {
     /**
      * 同步auth的菜单树
      */
-    public static List<ResourceUserMenuDetail> buildPermissionTree(List<SysMenuEntity> menuList, List<SysConfigEntity> totalModuleList, String deployMode) {
+    public static List<ResourceUserMenuDetail> buildPermissionTree(List<SysMenuEntity> menuList,
+                                                         List<SysConfigEntity> totalModuleList,
+                                                         String deployMode,
+                                                         List<SysMenuResourceEntity> buttonList) {
         // 菜单降序
         menuList.sort((o1, o2) -> {
             if (o1.getSortNum().equals(o2.getSortNum())) {
@@ -218,12 +222,30 @@ public class SysMenuBuilder {
             }
         }
 
+        // 按钮（接口权限点）按 menu_id 归拢：菜单节点上挂自己的按钮
+        Map<String, List<ResourceUserApi>> menuId2Buttons = new LinkedHashMap<>();
+        if (buttonList != null) {
+            for (SysMenuResourceEntity button : buttonList) {
+                if (button.getMenuId() == null || button.getPath() == null) {
+                    continue;
+                }
+                ResourceUserApi api = new ResourceUserApi();
+                api.setMethod(button.getMethod());
+                api.setPath(button.getPath());
+                menuId2Buttons.computeIfAbsent(String.valueOf(button.getMenuId()), k -> new ArrayList<>()).add(api);
+            }
+        }
+
         for (SysMenuEntity entity : menuList) {
             // 独立部署需忽略工作台
             if (!hasModule && Constant.MODULE_TYPE_WORK_BENCH.equals(entity.getModuleType())) {
                 continue;
             }
             ResourceUserMenuDetail node = getResourceUserMenuDetail(entity, hasModule);
+            List<ResourceUserApi> buttons = menuId2Buttons.get(String.valueOf(entity.getMenuId()));
+            if (buttons != null && !buttons.isEmpty()) {
+                node.setResources(buttons);
+            }
             menuId2NodeMap.put(String.valueOf(entity.getMenuId()), node);
         }
 

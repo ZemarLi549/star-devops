@@ -1324,8 +1324,10 @@ def make_app(config: Dict[str, Any]) -> tornado.web.Application:
 def main() -> None:
     config = load_config()
     port = int(os.getenv("SERVER_PORT", config.get("server", {}).get("port", 9060)))
+    # 只监听本机：nginx 是唯一入口（网关下线后这是唯一防线）
+    host = os.getenv("SERVER_HOST", config.get("server", {}).get("host", "127.0.0.1"))
     app = make_app(config)
-    app.listen(port)
+    app.listen(port, address=host)
 
     # 注册到 Nacos（注册中心）：APISIX 网关后续可用 discovery_type=nacos 做上游发现
     nacos_reg = None

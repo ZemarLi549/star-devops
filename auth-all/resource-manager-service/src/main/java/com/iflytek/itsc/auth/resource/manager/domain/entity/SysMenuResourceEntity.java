@@ -12,7 +12,7 @@ import java.util.Date;
  * 菜单接口关系表
  */
 @Data
-@TableName("sys_menu_resource")
+@TableName("auth_menu_resource")
 public class SysMenuResourceEntity implements Serializable {
     private static final long serialVersionUID = 2555715637872327249L;
     /**

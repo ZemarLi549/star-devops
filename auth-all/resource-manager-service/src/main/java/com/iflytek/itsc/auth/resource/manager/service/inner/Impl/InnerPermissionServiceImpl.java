@@ -147,19 +147,22 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
         boolean isSuperAdmin = sysUserService.isSuperAdmin(userId);
         // 获取空间下的菜单、按钮集
         List<SysMenuEntity> menuEntities;
+        // 按钮（接口权限点）：按菜单下发给前端，前端据此做按钮级控制
         List<SysMenuResourceEntity> buttonList;
         if (isSuperAdmin) {
             // 查询全部菜单和按钮
             menuEntities = sysMenuService.listValid();
+            buttonList = sysMenuResourceService.list();
         } else {
             // 用户当前空间下的角色（直接绑定 + 部门继承）
             List<Long> roleIds = sysUserRoleService.listEffectiveRoleIdsBySpace(userId, workspaceId);
             // 获取当前角色对应的菜单和按钮
             menuEntities = sysMenuService.listValidByRoleIds(roleIds);
+            buttonList = sysMenuResourceService.listByRoleIds(roleIds);
         }
         // 查询菜单的服务模块，做菜单树第一级
         List<SysConfigEntity> moduleList = sysConfigService.listSysConfigEntityByPropertyType(Constant.MODULE_TYPE);
-        return SysMenuBuilder.buildPermissionTree(menuEntities, moduleList, deployMode);
+        return SysMenuBuilder.buildPermissionTree(menuEntities, moduleList, deployMode, buttonList);
     }
 
     /**
@@ -501,7 +504,7 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
             String originSign = sm3HMACUtil.getOriginSign(sysUserEntity);
             boolean validateIntegrality = sm3HMACUtil.verifyIntegrality(originSign, sysUserEntity.getSign().trim());
             if (!validateIntegrality) {
-                throw new AuthBizException("sys_user数据完整性校验不通过");
+                throw new AuthBizException("auth_user 数据完整性校验不通过");
 
             }
         }
@@ -513,7 +516,7 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
                     String originSign1 = sm3HMACUtil.getOriginSign(sysUserRoleEntity);
                     boolean validateIntegrality1 = sm3HMACUtil.verifyIntegrality(originSign1, sysUserRoleEntity.getSign().trim());
                     if (!validateIntegrality1) {
-                        throw new AuthBizException("sys_user_role数据完整性校验不通过");
+                        throw new AuthBizException("auth_user_role 数据完整性校验不通过");
                     }
                 }
 
@@ -526,7 +529,7 @@ public class InnerPermissionServiceImpl implements InnerPermissionService {
         if (Constant.DEFAULT_SECURITY_TYPE.equals(securityType)) {
             return;
         }
-        //初始化sys_user,sys_user_role表 加密和sign值的数据
+        // 初始化 auth_user / auth_user_role 表：加密和 sign 值的数据
         //取出全部的数据，重新保存下即可完成加密和sign值的保存
         List<SysUserEntity> sysUserEntities = sysUserService.list();
         sysUserService.updateBatchById(sysUserEntities);

@@ -14,7 +14,7 @@ import java.util.Date;
  * @Created by wxqiu
  */
 @Data
-@TableName("sys_deploy_meta_info")
+@TableName("auth_deploy_meta_info")
 public class SysDeployMetaInfoEntity {
 
     /**

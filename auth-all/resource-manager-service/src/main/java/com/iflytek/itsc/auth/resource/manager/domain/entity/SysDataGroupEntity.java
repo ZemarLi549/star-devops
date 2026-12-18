@@ -12,7 +12,7 @@ import java.util.Date;
  * 业务组
  */
 @Data
-@TableName("sys_data_group")
+@TableName("auth_data_group")
 public class SysDataGroupEntity implements Serializable {
     private static final long serialVersionUID = -378671571931727170L;
     /**

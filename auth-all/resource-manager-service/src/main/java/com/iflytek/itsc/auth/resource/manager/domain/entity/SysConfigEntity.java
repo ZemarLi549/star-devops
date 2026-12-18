@@ -11,7 +11,7 @@ import java.io.Serializable;
  * 公共配置表
  */
 @Data
-@TableName("sys_config")
+@TableName("auth_config")
 public class SysConfigEntity implements Serializable {
     private static final long serialVersionUID = 546805282409079518L;
     /**

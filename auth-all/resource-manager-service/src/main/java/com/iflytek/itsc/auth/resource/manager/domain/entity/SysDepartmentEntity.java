@@ -12,7 +12,7 @@ import java.util.Date;
  * 部门
  */
 @Data
-@TableName("sys_department")
+@TableName("auth_department")
 public class SysDepartmentEntity implements Serializable {
     private static final long serialVersionUID = -5148273619402285731L;
     /**

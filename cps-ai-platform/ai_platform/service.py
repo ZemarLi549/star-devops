@@ -17,6 +17,7 @@
 """
 import io
 import json
+import time
 import os
 import re
 import zipfile
@@ -53,8 +54,12 @@ def write_error(handler, message, code=500):
     write_json(handler, code=code, message=message, data=None)
 
 
+# 身份（user_id → 账号名）缓存的存活秒数。
+IDENTITY_CACHE_TTL = 60.0
+
+
 class BaseHandler(tornado.web.RequestHandler):
-    """所有接口的基类：统一响应格式 + Token 鉴权（委托 auth-all）。"""
+    """所有接口的基类：统一响应格式 + 身份解析（信任客户端传的身份头）。"""
 
     def initialize(self, **kwargs):
         self.app_config = cfg.get_config()
@@ -80,15 +85,40 @@ class BaseHandler(tornado.web.RequestHandler):
         return self.request.headers.get("Token") or self.request.headers.get("token")
 
     async def current_account(self):
-        token = self.current_token()
-        if not token:
-            return None
-        cache = self.settings.setdefault("identity_cache", {})
-        if token in cache:
-            return cache[token]
-        account = repo.resolve_account(self.app_config, token)
+        """当前账号。
+
+        **身份来源：客户端传的身份头**（不再验 token）——
+        与 CMDB 服务、CMDB MCP Server 一致（网关只做路由，鉴权各服务自己做）。
+
+        优先级：
+          1. `X-Account` —— 账号名（前端直接给）
+          2. `X-User-Id` —— 数字 user_id（网关注入的旧格式），反查账号名
+
+        ⚠️ 只要能访问到这个端口就能冒充任意账号，
+        部署时必须**端口收口**（只绑 127.0.0.1 / 只允许 nginx 访问）。
+        """
+        account = self.request.headers.get("X-Account") or self.request.headers.get("x-account")
         if account:
-            cache[token] = account
+            return account
+        uid = self.request.headers.get("X-User-Id") or self.request.headers.get("x-user-id")
+        if uid and str(uid).isdigit():
+            return self.account_by_user_id(int(uid))
+        # 不再有 token 兜底：身份**只**来自请求头。
+        # 调用方（前端 / 内部服务）必须带 X-Account 或 X-User-Id。
+        return None
+
+    def account_by_user_id(self, user_id):
+        """数字 user_id → 账号名（带 TTL 缓存；这个反查要查库）。"""
+        cache = self.settings.setdefault("identity_cache", {})
+        now = time.time()
+        hit = cache.get(("uid", user_id))
+        if hit and now - hit[1] < IDENTITY_CACHE_TTL:
+            return hit[0]
+        account = repo.account_by_user_id(self.app_config, user_id)
+        if account:
+            cache[("uid", user_id)] = (account, now)
+            for k in [k for k, v in cache.items() if now - v[1] >= IDENTITY_CACHE_TTL]:
+                cache.pop(k, None)
         return account
 
     async def require_account(self):

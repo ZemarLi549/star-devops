@@ -301,12 +301,12 @@ def build_toolkit(app_config, scope, skill_codes=None, mcp_codes=None, allowed_t
                 s = servers.get(code)
                 if not s:
                     continue
-                mcps.append(_build_mcp_client(s, getattr(scope, "token", None)))
+                mcps.append(_build_mcp_client(s, getattr(scope, "token", None), getattr(scope, "account", None)))
 
     return Toolkit(tools=tools, skills_or_loaders=skills_or_loaders, mcps=mcps)
 
 
-def _build_mcp_client(server_conf, token=None):
+def _build_mcp_client(server_conf, token=None, account=None):
     """按配置构造 AgentScope 的 MCPClient。
 
     AgentScope 2.x 的 MCPClient 用 mcp_config 区分传输：
@@ -330,6 +330,9 @@ def _build_mcp_client(server_conf, token=None):
             enable_tools=enabled,
         )
     headers = dict(server_conf.get("headers") or {})
+    # 身份透传：MCP Server 的 _resolve_account 认 X-User-ID（账号名）
+    if account:
+        headers["X-User-ID"] = account
     if token:
         # 让 MCP Server 用同一个调用者身份解析数据范围
         headers["Token"] = token

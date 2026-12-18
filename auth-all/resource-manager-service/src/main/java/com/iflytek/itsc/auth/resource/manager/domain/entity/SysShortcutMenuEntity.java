@@ -14,7 +14,7 @@ import java.util.Date;
  * @Created by wxqiu
  */
 @Data
-@TableName("sys_shortcut_menu")
+@TableName("auth_shortcut_menu")
 public class SysShortcutMenuEntity {
 
     @TableId(type = IdType.AUTO)

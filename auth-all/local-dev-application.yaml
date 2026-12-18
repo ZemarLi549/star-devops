@@ -1,4 +1,6 @@
 server:
+  # 只监听本机：nginx 是唯一入口（网关下线后这是唯一防线）
+  address: 127.0.0.1
   tomcat:
     uri-encoding: UTF-8
     max-threads: 1000

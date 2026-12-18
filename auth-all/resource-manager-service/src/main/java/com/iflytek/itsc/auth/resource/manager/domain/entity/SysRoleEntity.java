@@ -12,7 +12,7 @@ import java.util.Date;
  * 角色表
  */
 @Data
-@TableName("sys_role")
+@TableName("auth_role")
 public class SysRoleEntity implements Serializable {
     private static final long serialVersionUID = -4087006111457304680L;
     /**

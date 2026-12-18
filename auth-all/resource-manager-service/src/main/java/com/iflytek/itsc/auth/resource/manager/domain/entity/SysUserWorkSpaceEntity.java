@@ -12,7 +12,7 @@ import java.util.Date;
  * 用户工作组关系表
  */
 @Data
-@TableName("sys_user_work_space")
+@TableName("auth_user_work_space")
 public class SysUserWorkSpaceEntity implements Serializable {
     private static final long serialVersionUID = 562292993853970242L;
     /**

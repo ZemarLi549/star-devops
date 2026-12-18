@@ -81,6 +81,8 @@ function buildHeaders(hasJsonBody: boolean, userId?: string): Record<string, str
 	// 平台自有接口（/api/ai/*）要认宿主登录态；框架接口忽略这个头
 	const session = getSession();
 	if (session.token) headers['Token'] = session.token;
+	// 身份头：后端不再验 token，改由客户端带身份
+	if (session.account) headers['X-Account'] = session.account;
 	if (session.workspaceId) headers['Workspace-Id'] = session.workspaceId;
 	return headers;
 }

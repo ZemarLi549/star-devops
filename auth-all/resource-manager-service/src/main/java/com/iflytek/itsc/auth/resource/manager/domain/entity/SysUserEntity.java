@@ -17,7 +17,7 @@ import java.util.Date;
  * 用户表
  */
 @Data
-@TableName("sys_user")
+@TableName("auth_user")
 @CipherData
 @IntegralityData
 public class SysUserEntity implements Serializable {

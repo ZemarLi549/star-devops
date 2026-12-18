@@ -132,8 +132,15 @@ def fetch_domain_knowledge(app_config, token=None):
     return _cmdb_get(app_config, "/api/cmdb/domain-knowledge", token=token) or {}
 
 
+def account_by_user_id(app_config, user_id):
+    """数字 user_id → 账号名（直接查库，不做鉴权）。"""
+    conn = get_conn(app_config)
+    rows = _rows(conn, "SELECT account FROM auth_user WHERE user_id = %s", [user_id])
+    return rows[0]["account"] if rows else None
+
+
 def resolve_account(app_config, token):
-    """用 Token 换账号（找 auth-all）。"""
+    """用 Token 换账号（找 auth-all）。—— 已不用于鉴权，仅保留给旧调用方。"""
     base = (app_config.get("auth", {}) or {}).get("base-url", "")
     if not base or not token:
         return None

@@ -57,4 +57,12 @@ public class ResourceUserMenuDetail implements Serializable {
      * 子集
      */
     private List<ResourceUserMenuDetail> children;
+    /**
+     * 本菜单下的按钮（接口权限点）：method + path。
+     *
+     * 数据来自 auth_menu_resource，角色通过 auth_role_menu 关联菜单后自动获得。
+     * 之前这个字段不存在 —— 菜单接口只返回菜单，按钮权限在运行时**取不到**，
+     * 前端没法做按钮级控制，后端也没法据此判权限。
+     */
+    private List<ResourceUserApi> resources;
 }

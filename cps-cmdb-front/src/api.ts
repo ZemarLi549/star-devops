@@ -28,6 +28,10 @@ function makeClient() {
     if (session.token) {
       config.headers.token = session.token;
     }
+    // 身份头：后端不再验 token，改由客户端带身份
+    if (session.user_name) {
+      config.headers["X-Account"] = session.user_name;
+    }
     if (session.workspace_id && !config.headers["Workspace-Id"]) {
       config.headers["Workspace-Id"] = session.workspace_id;
     }

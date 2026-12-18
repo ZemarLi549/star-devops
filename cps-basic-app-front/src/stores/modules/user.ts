@@ -8,6 +8,7 @@ import { defineStore } from "pinia"
 import { ElLoading } from "element-plus"
 import { ref, watch, reactive } from "vue"
 import { cookie } from "@/utils/cookie"
+import { collectApiPerms, hasApiPerm as _hasApiPerm, type ApiPerm } from '@/utils/apiPerm'
 import { action } from "@/plugin/qiankun/action"
 import userApi from "@/apis/user"
 import md5 from 'crypto-js/md5'
@@ -297,6 +298,11 @@ export const useUserStore = defineStore("user", () => {
 
   const menuList = ref([])
   /**
+   * 接口级权限（按钮权限）：来自菜单节点上的 resources（auth-all 的 sys_menu_resource）。
+   * 角色→菜单→按钮 是同一条链路，所以角色改了、菜单重新拉一次就同步了。
+   */
+  const apiPerms = ref<ApiPerm[]>([])
+  /**
  * 这是一个判断路径是否具有菜单权限的函数。
  *
  * @param {String} path - 需要判断的路径。
@@ -325,6 +331,7 @@ export const useUserStore = defineStore("user", () => {
       return path;
     };
     menuList.value = dfsMenu(menus)
+    apiPerms.value = collectApiPerms(menus)
   }
   setMenuList(userInfo.menus)
   return {
@@ -341,6 +348,12 @@ export const useUserStore = defineStore("user", () => {
     setActiveMenu,
     setMajorPathName,
     hasPathAuth,
+    apiPerms,
+    /**
+     * 判断当前用户是否有某个接口的权限。
+     * 用在「按钮要不要显示/可用」上 —— 与后端的判定规则一致。
+     */
+    hasApiPerm: (method: string, path: string) => _hasApiPerm(apiPerms.value, method, path),
     singleLogin,
     getWorkspaceList,
     updateWorkspaceId,

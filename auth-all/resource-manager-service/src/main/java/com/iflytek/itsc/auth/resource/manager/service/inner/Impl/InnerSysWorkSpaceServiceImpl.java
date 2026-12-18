@@ -102,7 +102,7 @@ public class InnerSysWorkSpaceServiceImpl implements InnerSysWorkSpaceService {
         // 删除用户和空间的关系sys_user_work_space
         sysUserWorkSpaceService.deleteByWorkSpaceId(form.getWorkSpaceId());
 
-        // 删除业务组/数据单元和空间的关系 sys_data_group
+        // 删除业务组/数据单元和空间的关系 auth_data_group
         sysDataGroupService.deleteByWorkSpaceId(form.getWorkSpaceId());
 
         // 删除应用sys_application

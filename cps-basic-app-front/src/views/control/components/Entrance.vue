@@ -97,6 +97,12 @@ type ServiceCard = {
   route?: string;
   /** 仅管理员可见（按「菜单里有没有这个入口」判定） */
   adminOnly?: boolean;
+  /**
+   * 进入这个入口**需要的接口权限**（method + path）。
+   * 没有这些权限的用户看不到这个卡片 —— 与后端的接口级拦截同一份数据
+   * （auth-all 的 sys_menu_resource），不会出现「看得见但一点就 403」。
+   */
+  requires?: { method: string; path: string }[];
 };
 
 const router = useRouter();
@@ -128,6 +134,11 @@ const services: ServiceCard[] = [
     hint: "独立前后端子应用。",
     actionLabel: "进入应用",
     route: "/cmdb",
+    // 进入 CMDB 至少要能查资源列表和看个人统计
+    requires: [
+      { method: "GET", path: "/api/cmdb/ci" },
+      { method: "GET", path: "/api/cmdb/stat/my" },
+    ],
   },
   {
     title: "AI 能力管理台",
@@ -156,7 +167,16 @@ const servicePageSize = 6;
 const servicePageCount = computed(() =>
   Math.max(1, Math.ceil(visibleServices.value.length / servicePageSize))
 );
-const visibleServices = computed(() => services.filter((s) => !s.adminOnly || isAdmin.value));
+const visibleServices = computed(() =>
+  services.filter((s) => {
+    if (s.adminOnly && !isAdmin.value) return false;
+    // 接口权限：全部要求都满足才显示
+    if (s.requires && s.requires.length) {
+      return s.requires.every((r) => userStore.hasApiPerm(r.method, r.path));
+    }
+    return true;
+  })
+);
 
 const pagedServices = computed(() => {
   const start = (servicePage.value - 1) * servicePageSize;

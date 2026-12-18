@@ -5,9 +5,9 @@
   - **资源域 → 统一数据湖**（StarRocks，兼容 MySQL 协议；本地用 MySQL 复用）
       - ci_resource  所有资源一张表
       - ci_relation  拓扑关联关系一张表
-      - ci_type / ci_dept  字典维表（dept_id 与平台 RBAC 的 sys_department 对齐）
+      - ci_type / ci_dept  字典维表（dept_id 与平台 RBAC 的 auth_department 对齐）
   - **平台 / AI 能力层 → PostgreSQL**
-      - aiops_resource：sys_*（RBAC）
+      - aiops_resource：auth_*（RBAC）
       - cmdb_ai       ：cmdb_skill / cmdb_plugin / cmdb_ai_grant ...
 
 星型模型：资源查询全部打到数据湖，平台自己的库只管 RBAC 与 AI 能力。
@@ -137,7 +137,7 @@ def query(conn, sql, params=()):
 def get_ai_conn(app_config):
     """AI 能力库的连接（PostgreSQL cmdb_ai）。
 
-    资源库（cmdb_ci / cmdb_ci_rel / cmdb_dept ...）与平台 RBAC（sys_*）
+    资源库（cmdb_ci / cmdb_ci_rel / cmdb_dept ...）与平台 RBAC（auth_*）
     走 datasource；AI 能力层（skill / mcp / plugin / grant / feishu_*）
     走 cmdb_ai，框架实体（agents / sessions / messages ...）由 AgentScope 的
     AsyncSQLAlchemyStorage 直接连同一个 cmdb_ai 库。
@@ -548,8 +548,18 @@ SELECT c.type_code, t.type_name, t.icon,
 
 
 def stat_dept(conn, dept_id=None, scope=None):
-    """部门资源统计：按类型聚合 + 部门明细。"""
+    """部门资源统计：按类型聚合 + 部门明细。
+
+    这里有**两个过滤条件**：部门（可选，指定看哪个部门）和数据范围（scope）。
+    两个条件各带自己的 SQL 参数，必须分开装、**按出现顺序**传给驱动 ——
+    之前把 scope 的参数覆盖成了部门的参数，导致：
+      - 不传 deptId 时参数个数不足 → pymysql "not enough arguments for format string"
+        → 接口 500 → **部门资源统计页面整片空白**（超管碰巧没事，
+          因为超管的 scope 子句没有占位符）；
+      - 传 deptId 时参数顺序错位 → 统计结果不对。
+    """
     scope_clause, scope_params = _scope_where(scope, "c")
+    dept_params = []
     if dept_id:
         dept_rows = _rows(conn, "SELECT dept_id, dept_name, dept_path, path_name, parent_id "
                                 "FROM ci_dept WHERE dept_id = %s", [dept_id])
@@ -557,34 +567,35 @@ def stat_dept(conn, dept_id=None, scope=None):
             return {"dept": None, "items": [], "total": 0, "subDepts": []}
         dept = dict(dept_rows[0])
         path = dept["dept_path"]
-        scope = "(c.dept_path = %s OR c.dept_path LIKE %s)"
-        scope_params = [path, path + "/%"]
+        dept_clause = "(c.dept_path = %s OR c.dept_path LIKE %s)"
+        dept_params = [path, path + "/%"]
     else:
         dept = None
-        scope = "1 = 1"
-        scope_params = []
+        dept_clause = "1 = 1"
+
+    where = dept_clause + " AND (" + scope_clause + ")"
+    params = dept_params + scope_params
 
     rows = _rows(conn, """
 SELECT c.type_code, t.type_name, t.icon, COUNT(*) AS total_count
   FROM ci_resource c
   LEFT JOIN ci_type t ON t.type_code = c.type_code
- WHERE (""" + scope + """) AND (""" + scope_clause + """)
+ WHERE """ + where + """
  GROUP BY c.type_code, t.type_name, t.icon, t.sort_num
  ORDER BY t.sort_num
-""", scope_params + scope_params)
+""", params)
 
-    total_rows = _rows(conn, "SELECT COUNT(*) AS total FROM ci_resource c WHERE (" + scope + ") AND ("
-                        + scope_clause + ")", scope_params + scope_params)
+    total_rows = _rows(conn, "SELECT COUNT(*) AS total FROM ci_resource c WHERE " + where, params)
     total = int(total_rows[0]["total"]) if total_rows else 0
 
     sub_rows = _rows(conn, """
 SELECT d.dept_id, d.dept_name, d.dept_path, d.path_name, COUNT(c.ci_id) AS total_count
   FROM ci_dept d
   LEFT JOIN ci_resource c ON c.dept_path = d.dept_path
- WHERE """ + scope.replace("c.", "d.") + """
+ WHERE """ + dept_clause.replace("c.", "d.") + """
  GROUP BY d.dept_id, d.dept_name, d.dept_path, d.path_name
  ORDER BY d.dept_path
-""", scope_params)
+""", dept_params)
 
     return {
         "dept": dept,

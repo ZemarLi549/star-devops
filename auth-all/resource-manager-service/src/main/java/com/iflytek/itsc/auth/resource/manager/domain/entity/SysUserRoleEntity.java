@@ -15,7 +15,7 @@ import java.util.Date;
  * 用户角色关系表
  */
 @Data
-@TableName("sys_user_role")
+@TableName("auth_user_role")
 @IntegralityData
 public class SysUserRoleEntity implements Serializable {
     private static final long serialVersionUID = -7339838464598711977L;

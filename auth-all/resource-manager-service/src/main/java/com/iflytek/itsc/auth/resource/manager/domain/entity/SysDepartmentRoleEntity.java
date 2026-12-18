@@ -12,7 +12,7 @@ import java.util.Date;
  * 部门角色关系（部门绑定角色，部门内成员继承该角色权限）
  */
 @Data
-@TableName("sys_department_role")
+@TableName("auth_department_role")
 public class SysDepartmentRoleEntity implements Serializable {
     private static final long serialVersionUID = -6302848190371645523L;
     /**

@@ -10,7 +10,7 @@
 
 另外两张是字典/维表：
   - ci_type   资源类型字典
-  - ci_dept   部门树（**dept_id / dept_path 与平台 RBAC 的 sys_department 保持一致**，
+  - ci_dept   部门树（**dept_id / dept_path 与平台 RBAC 的 auth_department 保持一致**，
                 否则按部门的数据范围过滤会失效）
 
 用法：
@@ -52,7 +52,7 @@ CREATE TABLE IF NOT EXISTS ci_type (
 """,
     """
 CREATE TABLE IF NOT EXISTS ci_dept (
-  dept_id    BIGINT       NOT NULL COMMENT '与平台 sys_department.dept_id 一致',
+  dept_id    BIGINT       NOT NULL COMMENT '与平台 auth_department.dept_id 一致',
   dept_code  VARCHAR(64)  DEFAULT '',
   dept_name  VARCHAR(128) NOT NULL,
   parent_id  BIGINT       DEFAULT 0,
@@ -104,7 +104,7 @@ CREATE TABLE IF NOT EXISTS ci_relation (
 """,
 ]
 
-# 部门树：与平台 RBAC 的 sys_department 对齐（dept_id / dept_path 必须一致）
+# 部门树：与平台 RBAC 的 auth_department 对齐（dept_id / dept_path 必须一致）
 DEPTS = [
     # (dept_id, dept_code, dept_name, parent_id, dept_path, path_name, sort_num)
     (1, "D-RD", "研发中心", 0, "研发中心", "研发中心", 1),

@@ -70,6 +70,10 @@ class BaseRequest {
         const { userInfo, refreshToken } = useUserStore();
         const { token, expire_time, workspace_id } = userInfo;
         config.headers[AUTHORIZATION] = token;
+        // 身份头：后端不再验 token，改由客户端带身份（见 docs/权限管控改造.md）
+        if (userInfo.user_name) {
+          config.headers['X-Account'] = userInfo.user_name;
+        }
         if (workspace_id !== null && workspace_id !== undefined && !config.headers['Workspace-Id']) {                    
           config.headers['Workspace-Id'] = workspace_id
         }
@@ -98,6 +102,10 @@ class BaseRequest {
         const retry = new Promise(resolve => {
           requestQueue.push((token) => {
             config.headers[AUTHORIZATION] = token;
+            // 身份头：刷新后也要带上（账号不变，但保持一致）
+            if (userInfo.user_name) {
+              config.headers['X-Account'] = userInfo.user_name;
+            }
             resolve(config);
           })
         });

@@ -6,6 +6,7 @@
 import json
 import os
 import re
+import time
 from datetime import date, datetime
 
 import tornado.ioloop
@@ -13,7 +14,11 @@ import tornado.web
 from tornado.httpclient import AsyncHTTPClient, HTTPRequest
 
 from cmdb import config as cfg
+from cmdb import permissions
 from cmdb import repository as repo
+
+# 身份（token → 账号）缓存的存活秒数。见 current_account 的注释。
+IDENTITY_CACHE_TTL = 60.0
 
 # ------------------------------------------------------------------ 工具
 
@@ -64,53 +69,111 @@ class BaseHandler(tornado.web.RequestHandler):
     async def current_account(self):
         """解析调用者身份。
 
-        token 交给 auth-all 校验；这里只取账号用于「个人资源统计」的口径。
-        """
-        token = self.request.headers.get("Token") or self.request.headers.get("token")
-        if not token:
-            return None
-        cached = self.settings.get("identity_cache", {}).get(token)
-        if cached:
-            return cached
-        account = await self.fetch_account(token)
-        if account:
-            self.settings.setdefault("identity_cache", {})[token] = account
-        return account
+        **身份来源：客户端传的身份头**（不再验 token）。
 
-    async def fetch_account(self, token):
-        auth_base = self.app_config.get("auth", {}).get("base-url", "")
-        if not auth_base:
-            return None
-        url = auth_base.rstrip("/") + "/auth/userBaseInfo"
-        req = HTTPRequest(url, method="GET", headers={"Token": token}, connect_timeout=3,
-                          request_timeout=5)
+        部署方案：网关只做路由与静态资源，鉴权由各服务自己做，
+        而「当前是谁」由前端带上身份头 —— 这与 MCP Server 的既有做法一致
+        （cmdb/mcp_server.py 的 _resolve_account：框架侧的 Agent 运行时
+        没有 JWT，本来就靠 X-User-ID 传账号）。
+
+        优先级：
+          1. `X-Account` —— 账号名（前端直接给）
+          2. `X-User-Id` —— 数字 user_id（网关注入的旧格式），反查账号名
+
+        **不验 token**：auth-all 只负责登录、菜单、角色授权，
+        每个请求的鉴权在服务本地做（判身份 + 判接口权限）。
+
+        ⚠️ 这个选择的代价：**只要能访问到这个端口，就能冒充任意账号**
+        （`curl -H "X-Account: admin"` 即是管理员）。
+        唯一的防线是**端口收口**（只绑 127.0.0.1 / 只允许 nginx 访问），
+        部署时务必确认。
+        """
+        account = self.request.headers.get("X-Account") or self.request.headers.get("x-account")
+        if account:
+            return account
+        uid = self.request.headers.get("X-User-Id") or self.request.headers.get("x-user-id")
+        if uid and str(uid).isdigit():
+            return self.account_by_user_id(int(uid))
+        # 不再有 token 兜底：身份**只**来自请求头。
+        # 调用方（前端 / 内部服务）必须带 X-Account 或 X-User-Id。
+        return None
+
+    def account_by_user_id(self, user_id):
+        """数字 user_id → 账号名（带 TTL 缓存；这个反查要查库）。"""
+        cache = self.settings.setdefault("identity_cache", {})
+        now = time.time()
+        hit = cache.get(("uid", user_id))
+        if hit and now - hit[1] < IDENTITY_CACHE_TTL:
+            return hit[0]
         try:
-            resp = await AsyncHTTPClient().fetch(req)
-            body = json.loads(resp.body.decode("utf-8"))
-            return (body.get("data") or {}).get("account")
+            conn = repo.get_conn(self.app_config)
+            rows = repo._rows(conn, "SELECT account FROM auth_user WHERE user_id = %s", [user_id])
         except Exception:
             return None
+        if not rows:
+            return None
+        account = rows[0]["account"]
+        cache[("uid", user_id)] = (account, now)
+        for k in [k for k, v in cache.items() if now - v[1] >= IDENTITY_CACHE_TTL]:
+            cache.pop(k, None)
+        return account
+
+    async def check_perm(self, account):
+        """接口级授权：按 (method, path) 校验当前用户有没有权限。
+
+        授权模型在 auth-all 的 PG 库里（auth_role_menu → auth_menu_resource），
+        这里只是执行点 —— 见 cmdb/permissions.py 的说明。
+
+        规则：
+          - 只有**纳管**的 path 才强制校验，没纳管的放行（见 permissions.check_permission）
+          - 超管放行
+          - 判定本身出错时放行（可用性优先），但会把异常打出来
+        返回 False 时已经写过错误响应（403）。
+        """
+        try:
+            conn = repo.get_conn(self.app_config)
+            uid = _user_id(self.app_config, account)
+            workspace_id = (self.request.headers.get("Workspace-Id")
+                            or self.request.headers.get("workspace-id"))
+            method = (self.request.method or "GET").upper()
+            allowed, reason = permissions.check_permission(
+                conn, method, self.request.path, uid, workspace_id
+            )
+        except Exception as e:
+            print("接口授权判定异常（本次放行）: %s" % e)
+            return True
+        if not allowed:
+            print("拒绝访问 %s %s（账号 %s）: %s"
+                  % (method, self.request.path, account, reason))
+            write_error(self, "没有该接口的权限（%s）" % reason, code=403)
+            return False
+        return True
 
     async def require_account(self):
+        """要求：已登录 **且** 有该接口的权限。"""
         account = await self.current_account()
         if not account:
             write_error(self, "未登录或登录已过期", code=401)
             return None
+        if not await self.check_perm(account):
+            return None
         return account
 
     async def require_scope(self):
-        """要求登录，并算出这个账号的数据范围。
+        """要求登录 + 有权限，并算出这个账号的数据范围。
 
         子应用的接口**必须**过这一关：
         token 无效/过期 -> 401（前端据此跳登录）；
+        权限不足       -> 403；
         有效 -> 返回 scope，查询按范围收敛（部门/本人主备岗）。
         """
         account = await self.current_account()
         if not account:
             write_error(self, "未登录或登录已过期", code=401)
             return None
-        token = self.request.headers.get("Token") or self.request.headers.get("token")
-        return build_scope(self.app_config, account, token)
+        if not await self.check_perm(account):
+            return None
+        return build_scope(self.app_config, account)
 
 
 # ------------------------------------------------------------------ 接口
@@ -309,7 +372,7 @@ def resolve_account_by_token(token):
         return None
 
 
-def build_scope(app_config, account, token=None):
+def build_scope(app_config, account):
     """按账号算出数据范围与可用工具集合。
 
     数据范围（与网页大盘口径一致）：
@@ -330,18 +393,18 @@ def build_scope(app_config, account, token=None):
     try:
         conn = repo.get_conn(app_config)
         uid = _user_id(app_config, account)
-        roles = repo._rows(conn, "SELECT r.role_id, r.role_name, r.issuperadmin FROM sys_user_role ur "
-                                 "JOIN sys_role r ON r.role_id = ur.role_id "
+        roles = repo._rows(conn, "SELECT r.role_id, r.role_name, r.issuperadmin FROM auth_user_role ur "
+                                 "JOIN auth_role r ON r.role_id = ur.role_id "
                                  "WHERE ur.user_id = %s", [uid])
         for r in roles:
             if int(r.get("issuperadmin") or 0) == 1:
-                result = ai_tools.Scope.of(account=account, scope=ai_tools.SCOPE_ALL, token=token)
+                result = ai_tools.Scope.of(account=account, scope=ai_tools.SCOPE_ALL)
                 result.allowed_tools = None
                 return result
-        # 用户的部门 -> CMDB 部门（cmdb_dept 是平台 sys_department 的物化路径镜像，
+        # 用户的部门 -> CMDB 部门（cmdb_dept 是平台 auth_department 的物化路径镜像，
         # 两棵树用 platform_dept_id 关联）
         rows = repo._rows(conn, "SELECT d.dept_id AS dept_id, d.dept_path AS dept_path "
-                                 "FROM sys_user_department ud "
+                                 "FROM auth_user_department ud "
                                  "JOIN cmdb_dept d ON d.platform_dept_id = ud.dept_id "
                                  "WHERE ud.user_id = %s", [uid])
         if rows:
@@ -355,14 +418,14 @@ def build_scope(app_config, account, token=None):
         allowed = granted if has_grant else set(ai_runtime.DEFAULT_TOOL_CODES)
     except Exception as e:
         print("数据范围解析失败: %s" % e)
-    result = ai_tools.Scope.of(account=account, dept_paths=dept_paths, scope=scope, token=token)
+    result = ai_tools.Scope.of(account=account, dept_paths=dept_paths, scope=scope)
     result.allowed_tools = allowed
     return result
 
 
 def _user_id(app_config, account):
     conn = repo.get_conn(app_config)
-    rows = repo._rows(conn, "SELECT user_id FROM sys_user WHERE account = %s", [account])
+    rows = repo._rows(conn, "SELECT user_id FROM auth_user WHERE account = %s", [account])
     return rows[0]["user_id"] if rows else None
 
 

@@ -19,7 +19,7 @@
       <aside v-if="standalone" class="cmdb-side">
         <div class="cmdb-side-title">CMDB 智能查询</div>
         <router-link
-          v-for="it in PAGES"
+          v-for="it in visiblePages"
           :key="it.name"
           :to="`/${it.name}`"
           class="cmdb-side-item"
@@ -318,7 +318,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { qiankunWindow } from "vite-plugin-qiankun/dist/helper";
 import { OfficeBuilding, Search, Share, User } from "@element-plus/icons-vue";
@@ -331,15 +331,36 @@ import {
   statMy, statDept, search,
 } from "./api";
 import { ElMessage } from "element-plus";
+import { hasApiPerm, loadApiPerms, type ApiPerm } from "./apiPerm";
 
 // 支持用 ?tab=topo 直接打开「应用拓扑」（方便收藏/外链）
 /** 左侧导航（后续扩页面只改这里） */
 const PAGES = [
-  { name: "my", label: "个人资源统计", icon: User },
-  { name: "dept", label: "部门资源统计", icon: OfficeBuilding },
-  { name: "resource", label: "资源查询", icon: Search },
-  { name: "topo", label: "应用拓扑", icon: Share },
+  { name: "my", label: "个人资源统计", icon: User, requires: ["GET", "/api/cmdb/stat/my"] },
+  { name: "dept", label: "部门资源统计", icon: OfficeBuilding, requires: ["GET", "/api/cmdb/stat/dept"] },
+  { name: "resource", label: "资源查询", icon: Search, requires: ["GET", "/api/cmdb/ci"] },
+  { name: "topo", label: "应用拓扑", icon: Share, requires: ["GET", "/api/cmdb/topo"] },
 ];
+
+/**
+ * 当前用户的接口权限（按钮权限）。
+ *
+ * 来自宿主的 localStorage.userinfo.menus 里每个菜单节点上的 resources
+ * （auth-all 的 sys_menu_resource）。角色→菜单→按钮 同一条链路，
+ * 所以和后端的接口级拦截用的是**同一份数据**：
+ * 看不到的页面，后端也会 403 —— 不会出现「菜单能点、接口报错」。
+ *
+ * 独立运行（没有宿主登录态）时权限集合为空 → 不做过滤（保持能调试）。
+ */
+const apiPerms = ref<ApiPerm[]>([]);
+const hasPerm = (method: string, path: string) => hasApiPerm(apiPerms.value, method, path);
+/** 有宿主登录态时才按权限过滤；独立跑时全部显示 */
+const permissionLoaded = ref(false);
+const visiblePages = computed(() =>
+  permissionLoaded.value
+    ? PAGES.filter((pg) => hasPerm(pg.requires[0], pg.requires[1]))
+    : PAGES
+);
 
 const route = useRoute();
 const router = useRouter();
@@ -821,6 +842,9 @@ function onResize() {
 }
 
 onMounted(async () => {
+  // 加载接口权限（宿主登录态里的 menus）
+  apiPerms.value = loadApiPerms();
+  permissionLoaded.value = apiPerms.value.length > 0;
   window.addEventListener("resize", onResize);
   try {
     const res: any = await ciTypesApi();
