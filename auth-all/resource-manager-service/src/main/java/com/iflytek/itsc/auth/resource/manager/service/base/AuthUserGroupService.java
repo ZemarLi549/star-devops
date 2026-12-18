@@ -9,10 +9,7 @@ import java.util.List;
 public interface AuthUserGroupService extends MPJBaseService<AuthUserGroupEntity> {
 
     /** 按 id 列表查组 */
-    List<AuthUserGroupEntity> listByIds(Collection<Long> groupIds);
-
-    /** 按用户 id 查他所在的组 */
-    List<AuthUserGroupEntity> listByUserId(Long userId);
+    List<AuthUserGroupEntity> listGroupsByIds(Collection<Long> groupIds);
 
     /** 编码是否已存在 */
     boolean existsByCode(String groupCode, Long excludeGroupId);

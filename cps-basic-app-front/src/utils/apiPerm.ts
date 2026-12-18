@@ -52,8 +52,34 @@ export function collectApiPerms(menus: any): ApiPerm[] {
   return out
 }
 
-/** 是否拥有某个接口的权限 */
-export function hasApiPerm(perms: ApiPerm[] | undefined, method: string, path: string): boolean {
-  if (!perms || !perms.length) return false
-  return perms.some((p) => permMatches(p, method, path))
+/** 只比路径（不比 method）——用来判断「这个 path 到底纳管了没有」 */
+export function pathOnlyMatches(rulePath: string, actualPath: string): boolean {
+  if (!rulePath) return false
+  if (rulePath.endsWith('/*')) return actualPath.startsWith(rulePath.slice(0, -1))
+  if (rulePath === actualPath) return true
+  return normalizePath(rulePath) === normalizePath(actualPath)
 }
+
+/**
+ * 判断是否有某个接口的权限。
+ *
+ * 语义必须和**后端一致**：只有「被纳管」的接口才拦，没纳管的放行
+ * （后端：路径在 auth_menu_resource 里有规则才强制校验）。
+ *
+ * 前端拿不到「全局纳管表」，只有**当前用户已授权的权限点**，所以用这个近似：
+ *   - 用户有这个 (method, path)                    → 放行
+ *   - 用户有这个 path 的**其它 method**            → 纳管了但这个方法没授权 → 拦
+ *   - 用户的权限点里**连这个 path 都没有**          → 没纳管 → 放行
+ */
+export function hasApiPerm(perms: ApiPerm[] | undefined, method: string, path: string): boolean {
+  if (!perms || !perms.length) return true
+  const m = (method || 'GET').toUpperCase()
+  const hit = perms.filter((p) => permMatches(p, m, path))
+  if (hit.length) return true
+  // 同一个 path 的其它 method 被授权了 → 说明这个 path 是纳管的，只是这个方法没给
+  const samePathOtherMethod = perms.some(
+    (p) => p.method.toUpperCase() !== m && pathOnlyMatches(p.path, path),
+  )
+  return !samePathOtherMethod
+}
+

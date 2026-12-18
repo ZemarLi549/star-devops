@@ -23,6 +23,9 @@ public interface AuthUserGroupMemberService extends MPJBaseService<AuthUserGroup
     /** 从组里移除成员 */
     void deleteByGroupIdAndUserIds(Long groupId, Collection<Long> userIds);
 
+    /** 从指定的一批组里移除这些用户（复制权限时用） */
+    void deleteByGroupIdsAndUserIds(Collection<Long> groupIds, Collection<Long> userIds);
+
     /** 删除用户的全部组关系 */
     void deleteByUserIds(Collection<Long> userIds);
 }

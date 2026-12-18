@@ -29,6 +29,7 @@ import tornado.ioloop
 import tornado.web
 
 from ai_platform import config as cfg
+from ai_platform import permissions
 from ai_platform import repository as repo
 from ai_platform import runtime
 from ai_platform import workspace as ws_mod
@@ -121,10 +122,55 @@ class BaseHandler(tornado.web.RequestHandler):
                 cache.pop(k, None)
         return account
 
+    async def check_perm(self, account):
+        """接口级授权：按 (method, path) 校验当前用户有没有权限。
+
+        规则（与 CMDB 服务一致）：
+          - 只有**纳管**的 path（auth_menu_resource 里有规则的）才强制校验，
+            没纳管的放行（渐进：配了才拦）
+          - 超管放行
+          - 判定本身出错时放行（可用性优先），但会把异常打出来
+        返回 False 时已经写过错误响应（403）。
+        """
+        try:
+            conn = repo.get_platform_conn(self.app_config)
+            uid = repo.user_id_by_account(self.app_config, account)
+            workspace_id = (self.request.headers.get("Workspace-Id")
+                            or self.request.headers.get("workspace-id"))
+            method = (self.request.method or "GET").upper()
+            allowed, reason = permissions.check_permission(
+                conn, method, self.request.path, uid, workspace_id
+            )
+        except Exception as e:
+            print("接口授权判定异常（本次放行）: %s" % e)
+            return True
+        if not allowed:
+            print("拒绝访问 %s %s（账号 %s）: %s"
+                  % (method, self.request.path, account, reason))
+            write_error(self, "没有该接口的权限（%s）" % reason, code=403)
+            return False
+        return True
+
+    def is_super_admin(self, account):
+        """账号是不是超管（查平台 RBAC 库）。"""
+        try:
+            conn = repo.get_platform_conn(self.app_config)
+            uid = repo.user_id_by_account(self.app_config, account)
+            rows = repo._rows(
+                conn,
+                "SELECT 1 FROM auth_user_role ur JOIN auth_role r ON r.role_id = ur.role_id "
+                " WHERE ur.user_id = %s AND r.issuperadmin = true LIMIT 1", [uid])
+            return bool(rows)
+        except Exception:
+            return False
+
     async def require_account(self):
+        """要求：已登录 **且** 有该接口的权限。"""
         account = await self.current_account()
         if not account:
             write_error(self, "未登录或登录已过期", code=401)
+            return None
+        if not await self.check_perm(account):
             return None
         return account
 
@@ -206,9 +252,17 @@ class ScopeHandler(BaseHandler):
     """某个账号的数据范围与可用工具（转发 CMDB 域）。"""
 
     async def get(self):
-        account = self.get_argument("account", "") or await self.current_account()
+        # 身份取**调用者自己**（不是 ?account= 参数）：原来允许传别人的账号名
+        # 去查他的 scope/tools/能力包，那等于谁都能查超管的数据。
+        account = await self.current_account()
         if not account:
-            write_error(self, "缺少 account", code=400)
+            write_error(self, "未登录或登录已过期", code=401)
+            return
+        if not await self.check_perm(account):
+            return
+        target = self.get_argument("account", "") or account
+        if target != account and not self.is_super_admin(account):
+            write_error(self, "无权查看其他账号的信息", code=403)
             return
         token = self.current_token()
         try:
@@ -222,9 +276,17 @@ class ToolsHandler(BaseHandler):
     """某个账号实际会装上哪些工具（诊断用）。"""
 
     async def get(self):
-        account = self.get_argument("account", "") or await self.current_account()
+        # 身份取**调用者自己**（不是 ?account= 参数）：原来允许传别人的账号名
+        # 去查他的 scope/tools/能力包，那等于谁都能查超管的数据。
+        account = await self.current_account()
         if not account:
-            write_error(self, "缺少 account", code=400)
+            write_error(self, "未登录或登录已过期", code=401)
+            return
+        if not await self.check_perm(account):
+            return
+        target = self.get_argument("account", "") or account
+        if target != account and not self.is_super_admin(account):
+            write_error(self, "无权查看其他账号的信息", code=403)
             return
         token = self.current_token()
         allowed = None
@@ -271,9 +333,17 @@ class CapabilityHandler(BaseHandler):
     """
 
     async def get(self):
-        account = self.get_argument("account", "") or await self.current_account()
+        # 身份取**调用者自己**（不是 ?account= 参数）：原来允许传别人的账号名
+        # 去查他的 scope/tools/能力包，那等于谁都能查超管的数据。
+        account = await self.current_account()
         if not account:
-            write_error(self, "缺少 account", code=400)
+            write_error(self, "未登录或登录已过期", code=401)
+            return
+        if not await self.check_perm(account):
+            return
+        target = self.get_argument("account", "") or account
+        if target != account and not self.is_super_admin(account):
+            write_error(self, "无权查看其他账号的信息", code=403)
             return
         from ai_platform import capabilities
         try:

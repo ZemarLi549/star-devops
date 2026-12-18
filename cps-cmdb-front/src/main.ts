@@ -21,8 +21,28 @@ const router = createRouter({
     { path: "/dept", name: "dept", component: App },
     { path: "/resource", name: "resource", component: App },
     { path: "/topo", name: "topo", component: App },
-    { path: "/:pathMatch(.*)*", redirect: "/my" },
   ],
+});
+
+/**
+ * 本子应用自己的路径。
+ *
+ * 门户的路径（/ai-platform/*、/usermanage/* …）**不属于**这里。
+ * vue-router 的 history 监听的是 window 的 popstate，而门户的路由也在监听同一个事件
+ * —— 浏览器后退/前进时两个路由都会处理。
+ *
+ * vue-router 对**任何** popstate 都会接管并把 base 拼回 URL（/cmdb/ai-platform/chat），
+ * 门户的路由随即就匹配不上了 → 用户被卡在子应用里，出不去。
+ *
+ * 所以：不在自己路径范围内的导航一律**中止**（return false），
+ * 让门户自己处理，URL 原样不动。
+ */
+const OWN_PATHS = new Set(["/", "/my", "/dept", "/resource", "/topo"]);
+router.beforeEach((to) => {
+  if (!OWN_PATHS.has(to.path)) {
+    return false;
+  }
+  return true;
 });
 
 let app: ReturnType<typeof createApp> | null = null;

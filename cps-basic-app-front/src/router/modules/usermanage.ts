@@ -36,6 +36,11 @@ export default [
         path: 'space/department',
         name: '部门管理',
         component: () => import('@/views/usermanage/department/index.vue')
+      },
+      {
+        path: 'space/user-group',
+        name: '用户组管理',
+        component: () => import('@/views/usermanage/usergroup/index.vue')
       }
     ]
   }

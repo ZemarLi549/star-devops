@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client';
 import { ResourceDetailDrawer } from '@/components/drawer/ResourceDetailDrawer.tsx';
 import { LoadMore } from '@/components/hub/LoadMore.tsx';
 import { ResourcePanel } from '@/components/hub/ResourcePanel.tsx';
+import { useApiPerm } from '@/hooks/useApiPerm.ts';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar.tsx';
 import { Badge } from '@/components/ui/badge.tsx';
 import { Button } from '@/components/ui/button.tsx';
@@ -313,6 +314,8 @@ interface MinePanelProps {
 }
 
 function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
+	// 删除是写操作，按接口权限点控制（没纳管的接口一律放行）
+	const can = useApiPerm();
 	const { t } = useTranslation();
 	const [query, setQuery] = useState('');
 	// The list view omits SKILL.md; the detail endpoint carries it.
@@ -428,19 +431,21 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 										{skill.version}
 									</span>
 								)}
-								<Button
-									size="icon-sm"
-									variant="ghost"
-									// Deleting from the row must not also
-									// open the drawer behind it.
-									onClick={(e) => {
-										e.stopPropagation();
-										onRemove(skill.id);
-									}}
-									title={t('common.delete')}
-								>
-									<Trash2 />
-								</Button>
+								{can('DELETE', '/api/ai/skill') && (
+									<Button
+										size="icon-sm"
+										variant="ghost"
+										// Deleting from the row must not also
+										// open the drawer behind it.
+										onClick={(e) => {
+											e.stopPropagation();
+											onRemove(skill.id);
+										}}
+										title={t('common.delete')}
+									>
+										<Trash2 />
+									</Button>
+								)}
 							</ItemActions>
 						</Item>
 					))}
@@ -454,6 +459,7 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 					if (!open) drawer.close();
 				}}
 				action={
+					can('DELETE', '/api/ai/skill') ? (
 					<Button
 						variant="destructive"
 						onClick={() => {
@@ -464,6 +470,7 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 						<Trash2 />
 						{t('common.delete')}
 					</Button>
+					) : null
 				}
 			/>
 		</ResourcePanel>
@@ -473,6 +480,7 @@ function MinePanel({ skills, loading, onRemove }: MinePanelProps) {
 export function SkillHubPage() {
 	const { t } = useTranslation();
 	const navigate = useNavigate();
+	const can = useApiPerm();
 	// No `hubId` in the URL means the "mine" tab, which is the default.
 	const { hubId } = useParams<{ hubId?: string }>();
 	const { hubs, loading: hubsLoading, error: hubsError, refetch } = useSkillHubs();

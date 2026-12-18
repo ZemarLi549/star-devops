@@ -48,6 +48,40 @@ def _is_pg(conn):
     return (conn.__class__.__module__ or "").startswith("psycopg2")
 
 
+def get_platform_conn(app_config):
+    """平台 RBAC 库连接（aiops_resource）。
+
+    接口级授权要查 auth_user / auth_role / auth_menu / auth_menu_resource，
+    这些表在**平台库**里，不在 AI 能力库（cmdb_ai）里，所以要单独一条连接。
+    """
+    ds = app_config.get("platform-datasource") or {}
+    if not ds:
+        raise RuntimeError("缺少 platform-datasource 配置")
+    key = ("platform", ds.get("host"), ds.get("database"))
+    cache = getattr(_CONN_CACHE, "conns", None)
+    if cache is None:
+        cache = _CONN_CACHE.conns = {}
+    conn = cache.get(key)
+    if conn is not None:
+        return conn
+    dialect = (ds.get("dialect") or "postgres").lower()
+    if dialect in ("postgres", "postgresql", "pg"):
+        import psycopg2
+        conn = psycopg2.connect(host=ds["host"], port=int(ds.get("port", 5432)),
+                                 user=ds["username"], password=ds["password"],
+                                 dbname=ds["database"], connect_timeout=10)
+        conn.autocommit = True
+    else:
+        import pymysql
+        conn = pymysql.connect(host=ds["host"], port=int(ds.get("port", 3306)),
+                               user=ds["username"], password=ds["password"],
+                               database=ds["database"], charset="utf8mb4",
+                               cursorclass=pymysql.cursors.DictCursor,
+                               autocommit=True)
+    cache[key] = conn
+    return conn
+
+
 def _rows(conn, sql, params=()):
     with conn.cursor() as cur:
         cur.execute(sql, params)
@@ -132,9 +166,16 @@ def fetch_domain_knowledge(app_config, token=None):
     return _cmdb_get(app_config, "/api/cmdb/domain-knowledge", token=token) or {}
 
 
+def user_id_by_account(app_config, account):
+    """账号名 → 数字 user_id（查平台 RBAC 库）。"""
+    conn = get_platform_conn(app_config)
+    rows = _rows(conn, "SELECT user_id FROM auth_user WHERE account = %s", [account])
+    return rows[0]["user_id"] if rows else None
+
+
 def account_by_user_id(app_config, user_id):
-    """数字 user_id → 账号名（直接查库，不做鉴权）。"""
-    conn = get_conn(app_config)
+    """数字 user_id → 账号名（查平台 RBAC 库，不做鉴权）。"""
+    conn = get_platform_conn(app_config)
     rows = _rows(conn, "SELECT account FROM auth_user WHERE user_id = %s", [user_id])
     return rows[0]["account"] if rows else None
 

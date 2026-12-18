@@ -37,6 +37,11 @@ public class SysDepartmentRoleEntity implements Serializable {
     private Long workSpaceId;
 
     /**
+     * 数据范围：dept=本部门，dept_sub=本部门及子部门（默认）
+     */
+    private String scopeType;
+
+    /**
      * 创建时间
      */
     private Date createTime;

@@ -186,8 +186,11 @@
               class="w240"
               @keyup.enter="loadResources"
             />
-            <el-button type="primary" @click="loadResources">查询</el-button>
-            <el-button @click="resetQuery">重置</el-button>
+            <el-button v-if="can('GET', '/api/cmdb/ci')" type="primary" @click="loadResources">查询</el-button>
+            <el-button v-if="can('GET', '/api/cmdb/ci')" @click="resetQuery">重置</el-button>
+            <el-tooltip v-else content="没有该接口的权限" placement="top">
+              <el-button type="primary" disabled>查询</el-button>
+            </el-tooltip>
             <span class="total-hint">共 {{ resourceTotal }} 条</span>
           </div>
 
@@ -245,7 +248,10 @@
                 :value="a.ci_id"
               />
             </el-select>
-            <el-button @click="loadAppTopo">刷新</el-button>
+            <el-button v-if="can('GET', '/api/cmdb/topo')" @click="loadAppTopo">刷新</el-button>
+            <el-tooltip v-else content="没有该接口的权限" placement="top">
+              <el-button disabled>刷新</el-button>
+            </el-tooltip>
             <span class="total-hint">{{ topoHint }}</span>
           </div>
 
@@ -356,6 +362,15 @@ const apiPerms = ref<ApiPerm[]>([]);
 const hasPerm = (method: string, path: string) => hasApiPerm(apiPerms.value, method, path);
 /** 有宿主登录态时才按权限过滤；独立跑时全部显示 */
 const permissionLoaded = ref(false);
+/**
+ * 按钮级权限判断。
+ *
+ * 语义与后端一致：**只有"纳管"的接口才拦，没纳管的放行**
+ * （后端：路径在 auth_menu_resource 里有规则才强制校验）。
+ * 这样没配权限点的老功能不会因为这次改造突然消失。
+ */
+const can = (method: string, path: string) => hasApiPerm(apiPerms.value, method, path);
+
 const visiblePages = computed(() =>
   permissionLoaded.value
     ? PAGES.filter((pg) => hasPerm(pg.requires[0], pg.requires[1]))

@@ -1,7 +1,10 @@
 package com.iflytek.itsc.auth.resource.manager.adapter.controller;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.iflytek.itsc.auth.resource.manager.service.inner.InnerAuthUserGroupService;
 import com.iflytek.itsc.auth.resource.manager.service.inner.InnerSysUserService;
+import com.iflytek.itsc.auth.resource.manager.domain.dto.EffectiveRoleDTO;
+import com.iflytek.itsc.auth.resource.manager.domain.form.CopyPermissionForm;
 import com.iflytek.itsc.auth.resource.manager.domain.vo.SysUserPageParam;
 import com.iflytek.itsc.auth.resource.manager.domain.dto.UserDTO;
 import com.iflytek.itsc.auth.resource.manager.domain.form.SysUserDeleteForm;
@@ -13,6 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.Map;
+
 /**
  * @author xdkong2
  * @date 2023/11/30
@@ -23,6 +29,8 @@ import org.springframework.web.bind.annotation.*;
 public class SysUserController {
     @Autowired
     private InnerSysUserService innerSysUserService;
+    @Autowired
+    private InnerAuthUserGroupService innerAuthUserGroupService;
 
     /**
      * 新增用户，用户池新增不用判断空间权限
@@ -86,6 +94,24 @@ public class SysUserController {
 
         Page<UserDTO> list = innerSysUserService.page(form);
         return RestResponse.buildSuccess(list);
+    }
+
+    /**
+     * 查询用户的**有效角色及其来源**（用户组 / 部门 / 直接绑定）。
+     * 用来解释「这个人为什么有/没有某个权限」。
+     */
+    @GetMapping("/effective-roles")
+    public RestResponse<List<EffectiveRoleDTO>> effectiveRoles(@RequestParam Long userId) {
+        return RestResponse.buildSuccess(innerAuthUserGroupService.listEffectiveRoles(userId));
+    }
+
+    /**
+     * 一键复制他人权限（用户组 / 部门 / 直绑角色）。
+     * 超管的权限不允许被复制出去。
+     */
+    @PostMapping("/copy-permission")
+    public RestResponse<Map<String, Object>> copyPermission(@RequestBody CopyPermissionForm form) {
+        return RestResponse.buildSuccess(innerAuthUserGroupService.copyPermission(form));
     }
 
     /**

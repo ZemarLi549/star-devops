@@ -108,16 +108,79 @@
             {{ scope.row.createTime || "-" }}
           </template>
         </el-table-column>
-        <el-table-column fixed="right" label="操作" width="140">
+        <el-table-column fixed="right" label="操作" width="260">
           <template #default="scope">
             <el-button link type="primary" @click="handleClick(scope.row)"
               >更改授权</el-button
+            >
+            <el-button link type="primary" @click="showEffectiveRoles(scope.row)"
+              >有效权限</el-button
+            >
+            <el-button link type="primary" @click="openCopyDialog(scope.row)"
+              >复制权限</el-button
             >
             <el-button link type="primary" @click="removeUser(scope.row)"
               >移除</el-button
             >
           </template>
         </el-table-column>
+
+        <!-- 有效权限（角色 + 来源：用户组/部门/直接绑定） -->
+        <el-dialog v-model="effectiveVisible" title="有效权限来源" width="620px">
+          <el-alert
+            type="info"
+            :closable="false"
+            show-icon
+            title="权限取并集：用户组 > 部门继承 > 直接绑定。同一个角色出现在多处时，下面会分别列出。"
+            class="mb12"
+          />
+          <el-table :data="effectiveRoles" v-loading="effectiveLoading" size="small">
+            <template #empty><Empty /></template>
+            <el-table-column prop="roleName" label="角色" min-width="140" />
+            <el-table-column label="来源" width="120">
+              <template #default="{ row }">
+                <el-tag size="small" :type="sourceTagType(row.source)">{{ sourceText(row.source) }}</el-tag>
+              </template>
+            </el-table-column>
+            <el-table-column prop="sourceName" label="来源名称" min-width="140">
+              <template #default="{ row }">{{ row.sourceName || "-" }}</template>
+            </el-table-column>
+          </el-table>
+        </el-dialog>
+
+        <!-- 一键复制权限 -->
+        <el-dialog v-model="copyVisible" title="复制他人的权限" width="520px">
+          <el-form :model="copyForm" label-width="100px">
+            <el-form-item label="权限来源">
+              <el-select v-model="copyForm.sourceUserId" filterable placeholder="选择来源用户" style="width: 100%">
+                <el-option
+                  v-for="u in copyUserOptions"
+                  :key="u.userId"
+                  :label="u.account"
+                  :value="u.userId"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="目标用户">
+              <el-select v-model="copyForm.targetUserIds" multiple filterable placeholder="选择目标用户" style="width: 100%">
+                <el-option
+                  v-for="u in copyUserOptions"
+                  :key="u.userId"
+                  :label="u.account"
+                  :value="u.userId"
+                />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="覆盖">
+              <el-switch v-model="copyForm.overwrite" />
+              <span class="ml8 text-gray fs12">开启后先清掉目标用户原有授权</span>
+            </el-form-item>
+          </el-form>
+          <template #footer>
+            <el-button @click="copyVisible = false">取消</el-button>
+            <el-button type="primary" :loading="copyLoading" @click="doCopy">确定</el-button>
+          </template>
+        </el-dialog>
       </el-table>
       <el-pagination
         v-if="tableData && tableData.length !== 0"
@@ -146,10 +209,11 @@
 </template>
 
 <script lang="ts" setup>
-import { ref, onMounted, watch, nextTick } from "vue";
+import { ref, reactive, onMounted, watch, nextTick } from "vue";
 import ChildLayout from "../ChildLayout.vue";
 import { Search } from "@element-plus/icons-vue";
 import userApi from "@/apis/usermanage/user";
+import userGroupApi from "@/apis/usermanage/userGroup";
 import EditDrawer from "./components/editDrawer.vue";
 import { ElMessage, ElMessageBox } from "element-plus";
 import { useDebounceFn } from "@vueuse/core";
@@ -157,6 +221,94 @@ import { useAuthStore } from "@/stores/modules/authStore";
 import Empty from "@/components/empty/TableEmpty.vue";
 
 const authStore = useAuthStore();
+
+// ---------------- 有效权限来源 ----------------
+const effectiveVisible = ref(false);
+const effectiveLoading = ref(false);
+const effectiveRoles = ref<any[]>([]);
+
+/** 来源中文名 */
+const sourceText = (source?: string) => {
+  if (source === "GROUP") return "用户组";
+  if (source === "DEPARTMENT") return "部门";
+  if (source === "DIRECT") return "直接绑定";
+  return source || "-";
+};
+const sourceTagType = (source?: string) => {
+  if (source === "GROUP") return "success";
+  if (source === "DEPARTMENT") return "warning";
+  return "info";
+};
+
+/** 看某个用户的有效权限是从哪来的 */
+const showEffectiveRoles = async (row: any) => {
+  effectiveVisible.value = true;
+  effectiveLoading.value = true;
+  effectiveRoles.value = [];
+  try {
+    const res: any = await userGroupApi.getEffectiveRoles({ userId: row.userId });
+    effectiveRoles.value = res || [];
+  } catch (err) {
+    console.log(err);
+  } finally {
+    effectiveLoading.value = false;
+  }
+};
+
+// ---------------- 一键复制权限 ----------------
+const copyVisible = ref(false);
+const copyLoading = ref(false);
+const copyUserOptions = ref<any[]>([]);
+const copyForm = reactive<any>({
+  sourceUserId: undefined,
+  targetUserIds: [] as number[],
+  overwrite: true,
+});
+
+/** 打开复制弹窗，并准备好可选用户列表 */
+const openCopyDialog = async (row: any) => {
+  copyForm.sourceUserId = row?.userId;
+  copyForm.targetUserIds = [];
+  copyForm.overwrite = true;
+  copyVisible.value = true;
+  if (!copyUserOptions.value.length) {
+    try {
+      const res: any = await userApi.getUserOption({});
+      const list = Array.isArray(res) ? res : res?.records || [];
+      copyUserOptions.value = list.map((u: any) => ({
+        userId: u.userId ?? u.id ?? u.value,
+        account: u.account ?? u.label ?? u.name,
+      }));
+    } catch (err) {
+      console.log(err);
+      copyUserOptions.value = [];
+    }
+  }
+};
+
+const doCopy = () => {
+  if (!copyForm.sourceUserId) {
+    ElMessage.warning("请选择权限来源用户");
+    return;
+  }
+  if (!copyForm.targetUserIds.length) {
+    ElMessage.warning("请选择目标用户");
+    return;
+  }
+  copyLoading.value = true;
+  userGroupApi
+    .copyPermission({ ...copyForm })
+    .then(() => {
+      ElMessage.success("权限复制成功");
+      copyVisible.value = false;
+    })
+    .catch((err) => {
+      console.log(err);
+    })
+    .finally(() => {
+      copyLoading.value = false;
+    });
+};
 
 const authSpaceId = ref(authStore.$state.authSpaceId);
 
@@ -375,5 +527,21 @@ watch(
     align-items: center;
     justify-content: center;
   }
+}
+
+.mb12 {
+  margin-bottom: 12px;
+}
+
+.ml8 {
+  margin-left: 8px;
+}
+
+.fs12 {
+  font-size: 12px;
+}
+
+.text-gray {
+  color: #8c8c8c;
 }
 </style>

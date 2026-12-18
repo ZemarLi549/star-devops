@@ -333,7 +333,7 @@ class ScopeHandler(BaseHandler):
             write_error(self, "缺少 account", code=400)
             return
         token = self.request.headers.get("Token") or self.request.headers.get("token")
-        scope = build_scope(self.app_config, account, token)
+        scope = build_scope(self.app_config, account)
         write_json(self, data={
             "account": account,
             "scope": scope.scope,
